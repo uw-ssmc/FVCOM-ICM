@@ -402,9 +402,9 @@ Contains
                          DTSZ (I,K) = DTSZ (I,K) + ( MAX(WWSZ3,0.0)*SZ(I,K+1) + MIN(WWSZ1,0.0)*SZ(I,K) &
                                                     - MAX(WWSZ1,0.0)*SZ(I,K)   - MIN(WWSZ2,0.0)*SZ(I,K-1) ) &
                                                     / (D(I)*DZ2D(I,K))
-                         ! DTLZ (I,K) = DTLZ (I,K) + ( MAX(WWLZ3,0.0)*LZ(I,K+1) + MIN(WWLZ1,0.0)*LZ(I,K) &
-                         !                            - MAX(WWLZ1,0.0)*LZ(I,K)   - MIN(WWLZ2,0.0)*LZ(I,K-1) ) &
-                         !                            / (D(I)*DZ2D(I,K))
+                         DTLZ (I,K) = DTLZ (I,K) + ( MAX(WWLZ3,0.0)*LZ(I,K+1) + MIN(WWLZ1,0.0)*LZ(I,K) &
+                                                    - MAX(WWLZ1,0.0)*LZ(I,K)   - MIN(WWLZ2,0.0)*LZ(I,K-1) ) &
+                                                    / (D(I)*DZ2D(I,K))
                     END IF
 
                     ! Prey layer (shallowest active layer): only top face flux (no inflow from below)
@@ -413,8 +413,8 @@ Contains
                          CALL DVM_FUNC(I,K+1,WWSZ3,WWLZ3)   ! velocity at layer K+1
                          DTSZ (I,K) = DTSZ (I,K) + ( MAX(WWSZ3,0.0)*SZ(I,K+1) + MIN(WWSZ1,0.0)*SZ(I,K) ) &
                                                     / (D(I)*DZ2D(I,K))
-                         ! DTLZ (I,K) = DTLZ (I,K) + ( MAX(WWLZ3,0.0)*LZ(I,K+1) + MIN(WWLZ1,0.0)*LZ(I,K) ) &
-                         !                            / (D(I)*DZ2D(I,K))
+                         DTLZ (I,K) = DTLZ (I,K) + ( MAX(WWLZ3,0.0)*LZ(I,K+1) + MIN(WWLZ1,0.0)*LZ(I,K) ) &
+                                                    / (D(I)*DZ2D(I,K))
                     END IF
 
                     ! Sleep layer (deepest active layer): only bottom face flux (no inflow from above)
@@ -423,8 +423,8 @@ Contains
                          CALL DVM_FUNC(I,K-1,WWSZ2,WWLZ2)   ! velocity at layer K-1
                          DTSZ (I,K) = DTSZ (I,K) - ( MAX(WWSZ1,0.0)*SZ(I,K) + MIN(WWSZ2,0.0)*SZ(I,K-1) ) &
                                                     / (D(I)*DZ2D(I,K))
-                         ! DTLZ (I,K) = DTLZ (I,K) - ( MAX(WWLZ1,0.0)*LZ(I,K) + MIN(WWLZ2,0.0)*LZ(I,K-1) ) &
-                         !                            / (D(I)*DZ2D(I,K))
+                         DTLZ (I,K) = DTLZ (I,K) - ( MAX(WWLZ1,0.0)*LZ(I,K) + MIN(WWLZ2,0.0)*LZ(I,K-1) ) &
+                                                    / (D(I)*DZ2D(I,K))
                     END IF
                     DTSZ (I, K) = DTSZ (I, K) / 86400. !Convert back to days 
                     DTLZ (I, K) = DTLZ (I, K) / 86400.
