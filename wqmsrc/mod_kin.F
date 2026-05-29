@@ -2197,40 +2197,64 @@ SUBROUTINE DVM_FUNC(Node_ID,LAY_NO,Vel_SZ,Vel_LZ)
   USE MOD_WQM, ONLY: JDAY,ShpFacDVM,PeakTmDVM,SpanDVM,WmaxSZ,WmaxLZ,PrayLaySZ, &
                      & PrayLayLZ,SleepLaySZ,SleepLayLZ
   USE MOD_HYDROVARS, ONLY: D,ZZ
+       USE MOD_LIMS, ONLY: MLOC,KBM1
 
   IMPLICIT NONE
 
   REAL(SP), INTENT(OUT) :: Vel_SZ, Vel_LZ
   INTEGER, INTENT(IN) :: LAY_NO,Node_ID
-  REAL(SP) :: tm,DepthRangeSZ,layer_depthSZ,DepthRangeLZ,layer_depthLZ
+       REAL(SP) :: tm,total_depth,max_depth,depth_norm,zz_span,max_node_depth
+     REAL(SP) :: VelRawSZ, VelRawLZ
+  LOGICAL, SAVE :: bad_depth_reported = .FALSE.
 
   tm = (JDAY - INT(JDAY))*24.0
 
-  DepthRangeSZ = -(D(Node_ID)*ZZ(SleepLaySZ) - D(Node_ID)*ZZ(PrayLaySZ))
-  DepthRangeLZ = -(D(Node_ID)*ZZ(SleepLayLZ) - D(Node_ID)*ZZ(PrayLayLZ))
+     zz_span = ZZ(1) - ZZ(KBM1)
+     max_node_depth = MAXVAL(D(1:MLOC))
+     total_depth = D(Node_ID)*zz_span
+     max_depth = max_node_depth*zz_span
 
-  IF(DepthRangeSZ <= 0.0 .OR. DepthRangeLZ <= 0.0) THEN
-     WRITE(*,*)'The zooplankton inhabitant depth range becomes negative'
-     WRITE(*,*)'Please check the inputs to zooplankton DVM'
-     STOP
+  IF((zz_span <= 0.0_SP .OR. max_node_depth <= 0.0_SP .OR. total_depth < 0.0_SP .OR. max_depth <= 0.0_SP) &
+       & .AND. .NOT. bad_depth_reported) THEN
+       WRITE(*,*) 'DVM depth scaling diagnostic:'
+       WRITE(*,*) 'Node_ID, D(Node_ID), ZZ(1), ZZ(KBM1)=', Node_ID, D(Node_ID), ZZ(1), ZZ(KBM1)
+       WRITE(*,*) 'zz_span, total_depth, max_node_depth, max_depth=', zz_span, total_depth, max_node_depth, max_depth
+       bad_depth_reported = .TRUE.
+  END IF
+
+  IF(max_depth <= 0.0_SP) THEN
+       depth_norm = 0.0_SP
+  ELSE
+       depth_norm = total_depth/max_depth
   END IF
   
-  layer_depthSZ = -(D(Node_ID)*ZZ(LAY_NO) - D(Node_ID)*ZZ(PrayLaySZ))
-  layer_depthLZ = -(D(Node_ID)*ZZ(LAY_NO) - D(Node_ID)*ZZ(PrayLayLZ))
-  
-  IF(LAY_NO <= PrayLaySZ .OR. LAY_NO >= SleepLaySZ) THEN
+  IF(LAY_NO < PrayLaySZ .OR. LAY_NO > SleepLaySZ) THEN
      Vel_SZ = 0.0
   ELSE
-     Vel_SZ = WmaxSZ*(layer_depthSZ/DepthRangeSZ)*ShpFacDVM*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* & 
-                         & (((tm - PeakTmDVM)/SpanDVM)**(ShpFacDVM - 1.0)) 
+       VelRawSZ = WmaxSZ*ShpFacDVM*depth_norm*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* & 
+                                         & (((tm - PeakTmDVM)/SpanDVM)**(ShpFacDVM - 1.0))
+       IF(LAY_NO == PrayLaySZ) THEN
+            Vel_SZ = MIN(0.0_SP,VelRawSZ)
+       ELSE IF(LAY_NO == SleepLaySZ) THEN
+            Vel_SZ = MAX(0.0_SP,VelRawSZ)
+       ELSE
+            Vel_SZ = VelRawSZ
+       END IF
   END IF
 
 
-  IF(LAY_NO <= PrayLayLZ .OR. LAY_NO >= SleepLayLZ) THEN
+  IF(LAY_NO < PrayLayLZ .OR. LAY_NO > SleepLayLZ) THEN
      Vel_LZ = 0.0
   ELSE
-     Vel_LZ = WmaxLZ*(layer_depthLZ/DepthRangeLZ)*ShpFacDVM*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* &
-                         & (((tm - PeakTmDVM)/SpanDVM)**(ShpFacDVM - 1.0)) 
+       VelRawLZ = WmaxLZ*ShpFacDVM*depth_norm*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* & 
+                                         & (((tm - PeakTmDVM)/SpanDVM)**(ShpFacDVM - 1.0))
+       IF(LAY_NO == PrayLayLZ) THEN
+            Vel_LZ = MIN(0.0_SP,VelRawLZ)
+       ELSE IF(LAY_NO == SleepLayLZ) THEN
+            Vel_LZ = MAX(0.0_SP,VelRawLZ)
+       ELSE
+            Vel_LZ = VelRawLZ
+       END IF
   END IF
 
 END SUBROUTINE
