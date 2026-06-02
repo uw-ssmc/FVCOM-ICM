@@ -2209,18 +2209,8 @@ SUBROUTINE DVM_FUNC(Node_ID,LAY_NO,Vel_SZ,Vel_LZ)
 
   tm = (JDAY - INT(JDAY))*24.0
 
-     zz_span = ZZ(1) - ZZ(KBM1)
-     max_node_depth = MAXVAL(D(1:MLOC))
-     total_depth = D(Node_ID)*zz_span
-     max_depth = max_node_depth*zz_span
-
-  IF((zz_span <= 0.0_SP .OR. max_node_depth <= 0.0_SP .OR. total_depth < 0.0_SP .OR. max_depth <= 0.0_SP) &
-       & .AND. .NOT. bad_depth_reported) THEN
-       WRITE(*,*) 'DVM depth scaling diagnostic:'
-       WRITE(*,*) 'Node_ID, D(Node_ID), ZZ(1), ZZ(KBM1)=', Node_ID, D(Node_ID), ZZ(1), ZZ(KBM1)
-       WRITE(*,*) 'zz_span, total_depth, max_node_depth, max_depth=', zz_span, total_depth, max_node_depth, max_depth
-       bad_depth_reported = .TRUE.
-  END IF
+  max_depth = MAXVAL(D(1:MLOC))
+  total_depth = D(Node_ID)
 
   IF(max_depth <= 0.0_SP) THEN
        depth_norm = 0.0_SP
