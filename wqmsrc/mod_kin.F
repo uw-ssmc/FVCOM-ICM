@@ -2209,8 +2209,8 @@ SUBROUTINE DVM_FUNC(Node_ID,LAY_NO,Vel_SZ,Vel_LZ)
 
   tm = (JDAY - INT(JDAY))*24.0
 
-  max_depth = MAXVAL(D(1:MLOC))
-  total_depth = D(Node_ID)
+  max_depth = MAXVAL(ABS(D(1:MLOC)))
+  total_depth = ABS(D(Node_ID))
 
   IF(max_depth <= 0.0_SP) THEN
        depth_norm = 0.0_SP
