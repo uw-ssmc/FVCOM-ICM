@@ -2221,7 +2221,7 @@ SUBROUTINE DVM_FUNC(Node_ID,LAY_NO,Vel_SZ,Vel_LZ)
   IF(LAY_NO < PrayLaySZ .OR. LAY_NO > SleepLaySZ) THEN
      Vel_SZ = 0.0
   ELSE
-       VelRawSZ = WmaxSZ*ShpFacDVM*depth_norm*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* & 
+       VelRawSZ = WmaxSZ*ShpFacDVM/SpanDVM*depth_norm*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* & 
                                          & (((tm - PeakTmDVM)/SpanDVM)**(ShpFacDVM - 1.0))
        IF(LAY_NO == PrayLaySZ) THEN
             Vel_SZ = MIN(0.0_SP,VelRawSZ)
@@ -2236,7 +2236,7 @@ SUBROUTINE DVM_FUNC(Node_ID,LAY_NO,Vel_SZ,Vel_LZ)
   IF(LAY_NO < PrayLayLZ .OR. LAY_NO > SleepLayLZ) THEN
      Vel_LZ = 0.0
   ELSE
-       VelRawLZ = WmaxLZ*ShpFacDVM*depth_norm*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* & 
+       VelRawLZ = WmaxLZ*ShpFacDVM/SpanDVM*depth_norm*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* & 
                                          & (((tm - PeakTmDVM)/SpanDVM)**(ShpFacDVM - 1.0))
        IF(LAY_NO == PrayLayLZ) THEN
             Vel_LZ = MIN(0.0_SP,VelRawLZ)
