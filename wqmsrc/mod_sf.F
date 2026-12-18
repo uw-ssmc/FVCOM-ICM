@@ -42,7 +42,7 @@
 !
 !
 !************************************************************************
-!**              MODULE MOD_SF	: Suspension feeder module             **
+!**              MODULE MOD_SF	: Suspension feeder module          **
 !************************************************************************
 !**                                                                    **
 !** Initial development based on Chesapeake Bay Suspension Feeder Model**
