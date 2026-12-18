@@ -1,62 +1,50 @@
-# FVCOM-ICM v5 Beta
+# FVCOM-ICM 5.0
 
-## Overview
-FVCOM-ICMv5.0 model expands version 4.0. This repo is for beta testing new capabilites such as adding DVM for zooplankton.
+FVCOM-ICM 5.0 is a development of the FVCOM-ICM 4.0 model. The 4.0 release and its background are available from the [FVCOM-ICM project](https://github.com/ssmc-uw/FVCOM-ICM).
+
+FVCOM-ICM originated at the University of Massachusetts with support from the U.S. Army Corps of Engineers. Pacific Northwest National Laboratory (PNNL) subsequently developed and applied the model for water-quality studies in Puget Sound, the Georgia Basin, and the Strait of Juan de Fuca (Salish Sea).
+
+## Changes since 4.0
+
+- Adds optional diel vertical migration (DVM) for small and large zooplankton. Enable it with `ZOO_DVM` in `WQM_SETUP` and provide its parameters in the `DVM_ZOOP` namelist.
+- Adds an optional sediment-dynamics pathway controlled by `SDM_KNT`, with related updates to sediment, suspended particulate matter, and toxicant handling.
+- Includes updates to toxicant input/output and restart handling, plus fixes to numerical and restart edge cases.
 
 ## Repository layout
 
-- `wqmsrc/`: primary model source tree and build files.
-- `inputs/`: model input data (case-dependent runtime files).
-- `METIS_source/`: METIS library source used for multiprocessor builds.
-- `WQM_welcome.nml`: top-level namelist/configuration entry point.
+- `wqmsrc/`: Fortran model source and build configuration.
+- `inputs/`: example and case-specific model input files.
+- `METIS_source/`: METIS source and library used for multiprocessor builds.
+- `WQM_welcome.nml`: model configuration/namelist file.
+- `License_Disclaimer.pdf`: license and disclaimer information.
 
 ## Build
 
-The active build configuration is in `wqmsrc/makefile`.
+The build is configured in [`wqmsrc/makefile`](wqmsrc/makefile). It requires:
 
-Current default executable name:
+- A Fortran compiler with MPI support (the makefile uses `mpif90` by default).
+- The NetCDF Fortran library.
+- METIS for multiprocessor builds.
 
-- `wqm_txc_v4`
+The makefile contains system-specific NetCDF paths and compiler flags; update these for your system before building. From the repository root:
 
-Typical build sequence:
-
-```bash
+```sh
 cd wqmsrc
 make clean
 make
 ```
 
-## Toolchain and dependencies
+The makefile currently names the executable `wqm_txc_v4`; this legacy name has not been changed in this source tree.
 
-The current makefile is configured for:
+## Run
 
-- `mpif90` (MPI-enabled Fortran build)
-- NetCDF Fortran library (`-lnetcdff`)
-- METIS linkage (`-L../METIS_source -lmetis`)
+Run the executable with the working directory, namelist, and input files set up for your model case. For example:
 
-Update compiler paths, NetCDF include/library paths, and compile flags in `wqmsrc/makefile` for your target system.
-
-## Source organization
-
-Model code is split across many Fortran modules and translated `.f90` files generated from `.F` preprocessing rules during compilation. Key areas include:
-
-- Core model/state modules: `mod_*.F`
-- Numerical kernels and transport: `adv_wqm.F`, `vdif_wqm.F`, `tvds.F`, `vertvl.F`
-- I/O and configuration: `mod_ncd.F`, `ncdio.F`, `wqm_inputs.F`, `mod_input.F`
-
-## Running
-
-Runtime behavior is controlled by namelist and input files. A common workflow is:
-
-```bash
+```sh
 cd wqmsrc
 ./wqm_txc_v4
 ```
 
-Ensure all required runtime inputs are available in expected paths before execution.
+Consult the namelist and input files for the options available in your configuration. In particular, DVM parameters are read from `DVM_ZOOP` when `ZOO_DVM` is enabled.
 
-## Notes
-
-- This repository is source-oriented and does not include generated build artifacts (`*.o`, `*.mod`, etc.).
-- Build artifacts are generated locally during compilation.
-- Use `make clean` to remove local build products before rebuilding.
+Review `License_Disclaimer.pdf` and validate the model configuration and results for your application before use.
