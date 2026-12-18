@@ -198,8 +198,8 @@
     ShpFacDVM = 12.0
     PeakTmDVM = 12.0
     SpanDVM = 6.0
-    WmaxSZ = 0.0001    ! m/s
-    WmaxLZ = 0.0002    ! m/s
+    WmaxSZ = 50    ! m/s
+    WmaxLZ = 50    ! m/s
     PrayLaySZ = 1
     PrayLayLZ = 1
     SleepLaySZ = 8

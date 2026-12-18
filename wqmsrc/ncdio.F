@@ -284,6 +284,7 @@ Subroutine NCD_READ_OPEN (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
   !
       Use MOD_NCD, Only: NF90_OPEN, NF90_NOWRITE, NF90_STRERROR, &
      & NF90_NOERR, NC_FID
+      Use MOD_WQM, Only: SDM_KNT
       Use MOD_SIZES, Only: NOBTY
       Use MOD_LIMS, Only: MTLOC, NTLOC, KBM1, KB
       Use MOD_PREC, Only: SP
@@ -336,13 +337,17 @@ Subroutine NCD_READ_OPEN (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
          Stop
       End If
   !
-    IF (PRESENT(HydTAUL)) THEN
-            Call NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
-        & DTFAL, KHL, ELL, TL, SL, HO, HydTAUL)
-    ELSE
-            Call NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
-        & DTFAL, KHL, ELL, TL, SL, HO)
-    END IF
+      If (SDM_KNT) Then
+         If (.Not. Present(HydTAUL)) Then
+            Write (*,*) 'ERROR: SDM_KNT requires a hydrodynamic shear-stress buffer'
+            Stop
+         End If
+         Call NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
+     & DTFAL, KHL, ELL, TL, SL, HO, HydTAUL)
+      Else
+         Call NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
+     & DTFAL, KHL, ELL, TL, SL, HO)
+      End If
   !
       Return
 End Subroutine NCD_READ_OPEN
@@ -365,7 +370,7 @@ Subroutine NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
       Use NETCDF
   !
       Use MOD_WQM, Only: DTFAL_GL, ELL_GL, KHL_GL, SL_GL, TL_GL, &
-     & UARD_OBCN_GL, UL_GL, VL_GL, WTSL_GL, XFLUX_OBC_GL, HydTAU_GL
+     & UARD_OBCN_GL, UL_GL, VL_GL, WTSL_GL, XFLUX_OBC_GL, HydTAU_GL, SDM_KNT
   !
       Use MOD_LIMS, Only: MTLOC, NTLOC, MLOC, NLOC, KB, KBM1
       Use MOD_SIZES, Only: MGL, NGL, NOBTY
@@ -478,7 +483,11 @@ Subroutine NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
   !
 
   !---TAUL
-    IF (PRESENT(HydTAUL)) THEN
+    IF (SDM_KNT) THEN
+        IF (.NOT. PRESENT(HydTAUL)) THEN
+            WRITE (*,*) 'ERROR: SDM_KNT requires a hydrodynamic shear-stress buffer'
+            STOP
+        END IF
         CALL GETDVAR (NC_FID, LEN_TRIM('tauc'), 'tauc', NGL, 1, HydTAU_GL, HT)
     END IF
   !
@@ -495,7 +504,7 @@ Subroutine NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
          XFLUX_OBCL (1:NOBTY, 1:KBM1) = XFLUX_OBC_GL (1:NOBTY, 1:KBM1)
          DTFAL (1:MGL) = DTFAL_GL (1:MGL)
          KHL (1:MGL, 1:KB) = KHL_GL (1:MGL, 1:KB)
-         IF(PRESENT(HydTAUL)) THEN
+         IF(SDM_KNT) THEN
             HydTAUL(1:NGL) = HydTAU_GL(1:NGL)
          END IF
       End if
@@ -510,7 +519,7 @@ Subroutine NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
             ELL (I+MLOC) = ELL_GL (HN_LST(I))
          End Do
 
-         IF(PRESENT(HydTAUL)) THEN
+         IF(SDM_KNT) THEN
             DO I = 1, NLOC
                 HydTAUL (I) = HydTAU_GL (EGID(I))
             END DO
