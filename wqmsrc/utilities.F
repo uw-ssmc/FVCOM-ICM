@@ -17,6 +17,7 @@
 !**                 Tarang Khangaonkar    :  PNNL (2008 - Present)     **
 !**                 Lakshitha Premathilake:  PNNL (2019 - Present)     **
 !**                 Adi Nugraha           :  PNNL/UW (2018 - Present)  **
+!**                 Lily Engel            :  PNNL (2023 - Present)     **
 !**                 Kurt Glaesmann        :  PNNL (2008 - Present)     **
 !**                 Laura Bianucci        :  PNNL/DFO(2015 - Present)  **
 !**                 Wen Long              :  PNNL (2012-2016)          **
@@ -24,7 +25,7 @@
 !**                 Rochelle G Labiosa    :  PNNL (2009-2010)          **
 !**                                                                    **
 !**                                                                    **
-!**                     Adopted from CE-QUAL-ICM  Model                 **
+!**                     Adopted from CE-QUAL-ICM  Model                **
 !**                           Developed by:                            **
 !**                                                                    **
 !**             Carl F. Cerco      : Water quality scheme              **
