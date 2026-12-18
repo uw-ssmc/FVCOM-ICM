@@ -17,6 +17,7 @@
 !**                 Tarang Khangaonkar    :  PNNL (2008 - Present)     **
 !**                 Lakshitha Premathilake:  PNNL (2019 - Present)     **
 !**                 Adi Nugraha           :  PNNL/UW (2018 - Present)  **
+!**                 Lily Engel            :  PNNL (2023 - Present)     **
 !**                 Kurt Glaesmann        :  PNNL (2008 - Present)     **
 !**                 Laura Bianucci        :  PNNL/DFO(2015 - Present)  **
 !**                 Wen Long              :  PNNL (2012-2016)          **
@@ -249,8 +250,8 @@ Program FVCOMICM
 !
       Character (Len=80) :: TEMPSTR, FileNum
   !
-      Integer :: I1, I2, numTxvb,jj,kk
-      Real (SP) :: ITT, TTMP1, TTMP2, DELCN, numTxcVrb
+      Integer :: I1, I2, numTxvb,jj,kk, numTxcVrb
+      Real (SP) :: ITT, TTMP1, TTMP2, DELCN
 !
   !WLong Added logicals for writing station and history outputs
       Logical :: OPEN_HIS, PRINT_HIS
@@ -1941,18 +1942,18 @@ END IF  ! for wqm calculations
                     TxcWCRestartFile = "outputs/TxcWCRestart"//TRIM(FileNum)//".dat"
                     OPEN(UNIT=875, FILE=TxcWCRestartFile, ACTION = 'WRITE')
                     WRITE(875,'(A)')'Hot start for toxics in water column'
-                        DO ii=1,MGL
-                            DO jj=1,KBM1
-                                WRITE(875,'(<numTxcVrb>(e10.4,3x))')(C2_GL(ii,jj,kk),kk=numTxcVrb,NCP)
-                            END DO
+                    DO ii=1,MGL
+                        DO jj=1,KBM1
+                                WRITE(875,'(*(e10.4,3x))')(C2_GL(ii,jj,kk),kk=numTxcVrb,NCP)
                         END DO
+                    END DO
                     CLOSE(875)
 
                     TxcSD1RestartFile = "outputs/TxcSD1Restart"//TRIM(FileNum)//".dat"
                     OPEN(UNIT=876, FILE=TxcSD1RestartFile, ACTION = 'WRITE')
                     WRITE(876,'(A)')'Hot start for toxics in water column'
                         DO ii=1,MGL
-                                WRITE(876,'(<numTxcVrb>(e10.4,3x))')(CONPCB_S1GL(ii,jj),jj=1,NTXVB)
+                                WRITE(876,'(*(e10.4,3x))')(CONPCB_S1GL(ii,jj),jj=1,NTXVB)
                         END DO
                     CLOSE(876)
 
@@ -1960,7 +1961,7 @@ END IF  ! for wqm calculations
                     OPEN(UNIT=877, FILE=TxcSD2RestartFile, ACTION = 'WRITE')
                     WRITE(877,'(A)')'Hot start for toxics in water column'
                         DO ii=1,MGL
-                                WRITE(877,'(<numTxcVrb>(e10.4,3x))')(CONPCB_S2GL(ii,jj),jj=1,NTXVB)
+                                WRITE(877,'(*(e10.4,3x))')(CONPCB_S2GL(ii,jj),jj=1,NTXVB)
                         END DO
                     CLOSE(877)
 
@@ -1970,7 +1971,7 @@ END IF  ! for wqm calculations
                         WRITE(900,'(A)')'Hot start for toxics accumulation in SZ'
                             DO ii=1,MGL
                                 DO jj=1,KBM1
-                                    WRITE(900,'(<numTxcVrb>(e10.4,3x))')(PcbConWSZ_GL(ii,jj,kk),kk=1,NTXVB)
+                                    WRITE(900,'(*(e10.4,3x))')(PcbConWSZ_GL(ii,jj,kk),kk=1,NTXVB)
                                 END DO
                             END DO
                         CLOSE(900)
@@ -1980,7 +1981,7 @@ END IF  ! for wqm calculations
                         WRITE(901,'(A)')'Hot start for toxics accumulation in LZ'
                             DO ii=1,MGL
                                 DO jj=1,KBM1
-                                    WRITE(901,'(<numTxcVrb>(e10.4,3x))')(PcbConWLZ_GL(ii,jj,kk),kk=1,NTXVB)
+                                    WRITE(901,'(*(e10.4,3x))')(PcbConWLZ_GL(ii,jj,kk),kk=1,NTXVB)
                                 END DO
                             END DO
                         CLOSE(901)

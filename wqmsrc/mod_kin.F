@@ -260,7 +260,7 @@ Contains
          Implicit None
          Real (SP) :: NRRATE, DOREF, CRRATE, FRLD, FRRD, FRLP, FRRP, &
         & ANCPSZ, FRL, FRR, ANCPLZ, APCPSZ, PRRATE, APCPLZ, FRB1SZ, &
-        & FRB2SZ, FRB3SZ, FRB1LZ, FRB2LZ, FRB3LZ, WWLZ1, WWLZ2, WWSZ1, WWSZ2
+      & FRB2SZ, FRB3SZ, FRB1LZ, FRB2LZ, FRB3LZ, WWLZ1, WWLZ2, WWLZ3, WWSZ1, WWSZ2, WWSZ3
          Real (SP), Dimension (0:MTLOC, KBM1) :: DTSZ, DTLZ
          Integer :: I, J, K, ITEMP
     !
@@ -390,24 +390,44 @@ Contains
               & K)-PRLZ(I, K)) / 86400.
           !------------------------------------------------------------------------------
             IF(ZOO_DVM == .TRUE.) THEN
-                    IF((K>1) .AND. (K<10)) THEN 
-                         CALL DVM_FUNC(I,K,WWSZ1,WWLZ1)
-                         CALL DVM_FUNC(I,K-1,WWSZ2,WWLZ2)
-                         DTSZ (I,K) = DTSZ (I,K) + (WWSZ1*SZ(I,K) - WWSZ2*SZ(I,K-1))/(D(I)*DZ2D(I,K))
-                         DTLZ (I,K) = DTLZ (I,K) + (WWLZ1*LZ(I,K) - WWLZ2*LZ(I,K-1))/(D(I)*DZ2D(I,K))
+                    DTSZ (I, K) = DTSZ (I, K) * 86400. !Convert to seconds 
+                    DTLZ (I, K) = DTLZ (I, K) * 86400.
+                    ! Interior layers: flux through top (K/K+1) and bottom (K-1/K) faces
+                    ! Upwind with layer-indexed velocities:
+                    !   WWSZ1/WWLZ1 -> K, WWSZ2/WWLZ2 -> K-1, WWSZ3/WWLZ3 -> K+1
+                    IF((K>PrayLaySZ) .AND. (K<SleepLaySZ)) THEN !FIXME: need to add option for different LZ layers
+                         CALL DVM_FUNC(I,K,WWSZ1,WWLZ1)     ! velocity at layer K
+                         CALL DVM_FUNC(I,K-1,WWSZ2,WWLZ2)   ! velocity at layer K-1
+                         CALL DVM_FUNC(I,K+1,WWSZ3,WWLZ3)   ! velocity at layer K+1
+                         DTSZ (I,K) = DTSZ (I,K) + ( MAX(WWSZ3,0.0)*SZ(I,K+1) + MIN(WWSZ1,0.0)*SZ(I,K) &
+                                                    - MAX(WWSZ1,0.0)*SZ(I,K)   - MIN(WWSZ2,0.0)*SZ(I,K-1) ) &
+                                                    / (D(I)*DZ2D(I,K))
+                         DTLZ (I,K) = DTLZ (I,K) + ( MAX(WWLZ3,0.0)*LZ(I,K+1) + MIN(WWLZ1,0.0)*LZ(I,K) &
+                                                    - MAX(WWLZ1,0.0)*LZ(I,K)   - MIN(WWLZ2,0.0)*LZ(I,K-1) ) &
+                                                    / (D(I)*DZ2D(I,K))
                     END IF
 
-                    IF (K == 1) THEN
-                         CALL DVM_FUNC(I,K,WWSZ1,WWLZ1)
-                         DTSZ (I,K) = DTSZ (I,K) + (WWSZ1*SZ(I,K))/(D(I)*DZ2D(I,K))
-                         DTLZ (I,K) = DTLZ (I,K) + (WWLZ1*LZ(I,K))/(D(I)*DZ2D(I,K))
+                    ! Prey layer (shallowest active layer): only top face flux (no inflow from below)
+                    IF (K == PrayLaySZ) THEN
+                         CALL DVM_FUNC(I,K,WWSZ1,WWLZ1)     ! velocity at layer K
+                         CALL DVM_FUNC(I,K+1,WWSZ3,WWLZ3)   ! velocity at layer K+1
+                         DTSZ (I,K) = DTSZ (I,K) + ( MAX(WWSZ3,0.0)*SZ(I,K+1) + MIN(WWSZ1,0.0)*SZ(I,K) ) &
+                                                    / (D(I)*DZ2D(I,K))
+                         DTLZ (I,K) = DTLZ (I,K) + ( MAX(WWLZ3,0.0)*LZ(I,K+1) + MIN(WWLZ1,0.0)*LZ(I,K) ) &
+                                                    / (D(I)*DZ2D(I,K))
                     END IF
 
-                    IF (K == 10) THEN
-                         CALL DVM_FUNC(I,K-1,WWSZ1,WWLZ1)
-                         DTSZ (I,K) = DTSZ (I,K) + (WWSZ1*SZ(I,K-1))/(D(I)*DZ2D(I,K))
-                         DTLZ (I,K) = DTLZ (I,K) + (WWLZ1*LZ(I,K-1))/(D(I)*DZ2D(I,K))
+                    ! Sleep layer (deepest active layer): only bottom face flux (no inflow from above)
+                    IF (K == SleepLaySZ) THEN
+                         CALL DVM_FUNC(I,K,WWSZ1,WWLZ1)     ! velocity at layer K
+                         CALL DVM_FUNC(I,K-1,WWSZ2,WWLZ2)   ! velocity at layer K-1
+                         DTSZ (I,K) = DTSZ (I,K) - ( MAX(WWSZ1,0.0)*SZ(I,K) + MIN(WWSZ2,0.0)*SZ(I,K-1) ) &
+                                                    / (D(I)*DZ2D(I,K))
+                         DTLZ (I,K) = DTLZ (I,K) - ( MAX(WWLZ1,0.0)*LZ(I,K) + MIN(WWLZ2,0.0)*LZ(I,K-1) ) &
+                                                    / (D(I)*DZ2D(I,K))
                     END IF
+                    DTSZ (I, K) = DTSZ (I, K) / 86400. !Convert back to days 
+                    DTLZ (I, K) = DTLZ (I, K) / 86400.
             END IF
           !-----------------------------------------------------------------------------
 
@@ -2177,40 +2197,54 @@ SUBROUTINE DVM_FUNC(Node_ID,LAY_NO,Vel_SZ,Vel_LZ)
   USE MOD_WQM, ONLY: JDAY,ShpFacDVM,PeakTmDVM,SpanDVM,WmaxSZ,WmaxLZ,PrayLaySZ, &
                      & PrayLayLZ,SleepLaySZ,SleepLayLZ
   USE MOD_HYDROVARS, ONLY: D,ZZ
+       USE MOD_LIMS, ONLY: MLOC,KBM1
 
   IMPLICIT NONE
 
   REAL(SP), INTENT(OUT) :: Vel_SZ, Vel_LZ
   INTEGER, INTENT(IN) :: LAY_NO,Node_ID
-  REAL(SP) :: tm,DepthRangeSZ,layer_depthSZ,DepthRangeLZ,layer_depthLZ
+       REAL(SP) :: tm,total_depth,max_depth,depth_norm,zz_span,max_node_depth
+     REAL(SP) :: VelRawSZ, VelRawLZ
+  LOGICAL, SAVE :: bad_depth_reported = .FALSE.
 
   tm = (JDAY - INT(JDAY))*24.0
 
-  DepthRangeSZ = -(D(Node_ID)*ZZ(SleepLaySZ) - D(Node_ID)*ZZ(PrayLaySZ))
-  DepthRangeLZ = -(D(Node_ID)*ZZ(SleepLayLZ) - D(Node_ID)*ZZ(PrayLayLZ))
+  max_depth = MAXVAL(ABS(D(1:MLOC)))
+  total_depth = ABS(D(Node_ID))
 
-  IF(DepthRangeSZ <= 0.0 .OR. DepthRangeLZ <= 0.0) THEN
-     WRITE(*,*)'The zooplankton inhabitant depth range becomes negative'
-     WRITE(*,*)'Please check the inputs to zooplankton DVM'
-     STOP
+  IF(max_depth <= 0.0_SP) THEN
+       depth_norm = 0.0_SP
+  ELSE
+       depth_norm = total_depth/max_depth
   END IF
   
-  layer_depthSZ = -(D(Node_ID)*ZZ(LAY_NO) - D(Node_ID)*ZZ(PrayLaySZ))
-  layer_depthLZ = -(D(Node_ID)*ZZ(LAY_NO) - D(Node_ID)*ZZ(PrayLayLZ))
-  
-  IF(LAY_NO <= PrayLaySZ .OR. LAY_NO >= SleepLaySZ) THEN
+  IF(LAY_NO < PrayLaySZ .OR. LAY_NO > SleepLaySZ) THEN
      Vel_SZ = 0.0
   ELSE
-     Vel_SZ = WmaxSZ*(layer_depthSZ/DepthRangeSZ)*ShpFacDVM*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* & 
-                         & (((tm - PeakTmDVM)/SpanDVM)**(ShpFacDVM - 1.0)) 
+       VelRawSZ = WmaxSZ*ShpFacDVM*depth_norm*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* & 
+                                         & (((tm - PeakTmDVM)/SpanDVM)**(ShpFacDVM - 1.0))
+       IF(LAY_NO == PrayLaySZ) THEN
+            Vel_SZ = MIN(0.0_SP,VelRawSZ)
+       ELSE IF(LAY_NO == SleepLaySZ) THEN
+            Vel_SZ = MAX(0.0_SP,VelRawSZ)
+       ELSE
+            Vel_SZ = VelRawSZ
+       END IF
   END IF
 
 
-  IF(LAY_NO <= PrayLayLZ .OR. LAY_NO >= SleepLayLZ) THEN
+  IF(LAY_NO < PrayLayLZ .OR. LAY_NO > SleepLayLZ) THEN
      Vel_LZ = 0.0
   ELSE
-     Vel_LZ = WmaxLZ*(layer_depthLZ/DepthRangeLZ)*ShpFacDVM*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* &
-                         & (((tm - PeakTmDVM)/SpanDVM)**(ShpFacDVM - 1.0)) 
+       VelRawLZ = WmaxLZ*ShpFacDVM*depth_norm*EXP(-((tm - PeakTmDVM)/SpanDVM)**ShpFacDVM)* & 
+                                         & (((tm - PeakTmDVM)/SpanDVM)**(ShpFacDVM - 1.0))
+       IF(LAY_NO == PrayLayLZ) THEN
+            Vel_LZ = MIN(0.0_SP,VelRawLZ)
+       ELSE IF(LAY_NO == SleepLayLZ) THEN
+            Vel_LZ = MAX(0.0_SP,VelRawLZ)
+       ELSE
+            Vel_LZ = VelRawLZ
+       END IF
   END IF
 
 END SUBROUTINE
