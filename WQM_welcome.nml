@@ -1,6 +1,6 @@
 !FVCOM-ICM Model for Water Quality Analysis with Toxics/Tracer Kinetics
 &WQM_SETUP
-    HydVersionNum = 2.7  ! Version number of hydrodynamic model
+    HydVersionNum = 4.3  ! Version number of hydrodynamic model
     NumWqVrb = 34        ! Number of water quality variables except toxic related variables
     WqCalcOn = .TRUE.
     TxcKntOn = .TRUE.  ! Switch for calculating toxic(PCB)kinetics: ON or OFF
