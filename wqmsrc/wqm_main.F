@@ -62,7 +62,8 @@ Program FVCOMICM
      & t_his_end, t_his_dlt, hydro_dlt, Nstation, NstationNum_GL, &
      & t_stn_start, t_stn_end, t_stn_dlt, STNFN, HISFN, HISFN_PREFIX, &
      & HISFN_EXT, HISFN_FINAL, HISFN_SPLIT_BYLEVEL, HYDRO_GEOM_DEALLOC, &
-     & HYDRO_DEALLOC, NTHYDRO,IFNC,hydro_filenumstart,NTRECNC
+     & HYDRO_DEALLOC, NTHYDRO,IFNC,hydro_filenumstart,NTRECNC,HydTAUL_NC1, &
+     & HydTAUL_NC2,HydTAU
 
 	   USE MOD_HYDRO, ONLY:			&!
 #if defined (MULTIPROCESSOR)
@@ -123,7 +124,8 @@ Program FVCOMICM
      & pH_GL, pCO2_GL, ADVFLUX, ADVFLUX_GL, VDIFFLUX, VDIFFLUX_GL, &
 	 & TSS_GL, SSI_GL, TURB_GL, KESS_GL, PARAD_GL, LEAF_GL, STEM_GL, ROOT_GL, &
 	 & TUBER_GL, EP_GL, TxcKntOn, TxcOutput, NumTxVrb, TcrKntOn,WqCalcOn, &           !LB added ADV,VDIF FLUXES 26jan2016
-     & BioAcc,PcbConWSZ,PcbConWLZ,PcbConWSZ_GL,PcbConWLZ_GL
+     & BioAcc,PcbConWSZ,PcbConWLZ,PcbConWSZ_GL,PcbConWLZ_GL,SDM_KNT,PCBTxcOn, &
+     & MTLTxcOn
 
 	 ! Adi-2/13/18 added TSS_GL, SSI_GL, TURB_GL, KESS_GL
   !
@@ -163,7 +165,7 @@ Program FVCOMICM
       USE TXC_KNT, ONLY: TXC_ALLOC, READ_TXC_DATA, PCB_KNT, &
                     & NOCHN_IDS, CHN_IDS, CalcPorst, UpdtTX_FRCNS,SLD_KNT,DWPCB,DSPCB, &
                     & CONPCB_S1,CONPCB_W, CONPCB_S2, ExtractTxcData, CONPCB_WGL, BioAccum, &
-                    & CONPCB_S1GL, CONPCB_S2GL, DTxcSZDT, DTxcLZDT
+                    & CONPCB_S1GL, CONPCB_S2GL, DTxcSZDT, DTxcLZDT, SdmInputData, SldKnt
       USE SC_TCR, ONLY : BactAlloc, ReadBactData, DWTCR, DSTCR, &
                     & ConTcrSdm1, ConTcrSdm2, TcrtOutput, TcrKnt, ExtractTcrData,ConTcr, &
                     & ConTcrSdm1_GL, ConTcrSdm2_GL,TcrSldKnt
@@ -250,7 +252,7 @@ Program FVCOMICM
 !
       Character (Len=80) :: TEMPSTR, FileNum
   !
-      Integer :: I1, I2, numTxvb,jj,kk, numTxcVrb
+      Integer :: I1, I2, numTxvb,jj,kk,numTxcVrb
       Real (SP) :: ITT, TTMP1, TTMP2, DELCN
 !
   !WLong Added logicals for writing station and history outputs
@@ -373,8 +375,13 @@ Program FVCOMICM
             IF (MSR) WRITE(*,*)'Toxic module is activated ..........'
             CALL TXC_ALLOC
             CALL READ_TXC_DATA
+            IF(SDM_KNT) THEN
+                CALL SdmInputData
+            ENDIF
+            !CALL READ_TXC_DATA
       END IF
     !------------------------------------------------------------------------------------------
+
 
     !---------------------------------- computations for bacteria/pollutants ---------------------- 
       IF (TcrKntOn) THEN 
@@ -522,6 +529,9 @@ Program FVCOMICM
             ELNC1 = ELNC2
             TNC1 = TNC2
             SNC1 = SNC2
+            IF(SDM_KNT) THEN
+                HydTAUL_NC1 = HydTAUL_NC2
+            END IF
 
 	       !update the master process hydrodynamics in to UNC2, etc
            
@@ -534,8 +544,14 @@ Program FVCOMICM
         !           This is supposed to be faster as the message size is smaller. 
 !
         !Method B) broadcast hydrodynamics from master proc to other procs
-            Call BROADCAST_HYDRO (0, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
-           & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2)
+
+            IF(SDM_KNT) THEN
+                    Call BROADCAST_HYDRO (0, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
+                & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2, HydTAUL_NC2)
+            ELSE
+                    Call BROADCAST_HYDRO (0, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
+                & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2)
+            END IF
 
 		!Wen Long: Since only the master is reading hydro, we need to make sure
 		!all the records are correct for all the processors
@@ -580,6 +596,10 @@ Program FVCOMICM
          SALT 			= SNC1*UFACT 		+ SNC2*DFACT
          EL 			= ELNC1*UFACT 		+ ELNC2*DFACT
 
+         IF(SDM_KNT) THEN
+            HydTAU  = HydTAUL_NC1*UFACT  + HydTAUL_NC2*DFACT
+         END IF
+
 		 IF(ELTMS > ELTMS_hydro2)THEN
 			IF(MSR)WRITE(*,*)'Oops, running out of hydroydnamics model results at NTHYDRO= ',NTHYDRO
 			IF(MSR)WRITE (*,*) 'NC File Number: ', IFNC+hydro_filenumstart-1
@@ -600,6 +620,9 @@ Program FVCOMICM
          T = TNC1
          SALT = SNC1
          EL = ELNC1
+         IF(SDM_KNT) THEN
+            HydTAU = HydTAUL_NC1
+         END IF
 #endif
 
          D = H + EL
@@ -708,53 +731,65 @@ Program FVCOMICM
          End Do
      !If(MSR) Write (*,*) 'LBnote 1. pH,pCO2,RHO(at some surf place)= ',pH(1,1),pCO2(1,1),RHO(1,1)
 
+
 !---------------------------------- Toxic kinetic update -------------------------------------
 IF (TxcKntOn) THEN
-     CALL SLD_KNT(DLT)     ! Evaluate toxic related variables
+        IF(PCBTxcOn) THEN
+            CALL SLD_KNT(DLT)     ! Evaluate toxic related variables
+            CALL CalcPorst
+        END IF
 
-     CALL CalcPorst
-     CALL UpdtTX_FRCNS
-     CALL ExtractTxcData
-     CALL PCB_KNT
+        IF(MTLTxcOn) THEN
+            IF(SDM_KNT) THEN
+                CALL SldKnt(DLT)
+            END IF
+        END IF
 
-     IF(BioAcc == .TRUE.) THEN 
-        CALL BioAccum
-     END IF
+        CALL UpdtTX_FRCNS
+        CALL ExtractTxcData
+        CALL PCB_KNT
+
+        IF(BioAcc == .TRUE.) THEN
+            CALL BioAccum
+        END IF
+
+        numTxvb = NCP - NTXVB - NBTCR + 1
+        !C2(:,:,numTxvb:NCP) = C2(:,:,numTxvb:NCP) + DWPCB(:,:,:)*DLT
+
+        DO I=1,MLOC
+            DO J=1,KBM1
+                kk = 0
+                DO K=numTxvb,NCP
+                    kk = kk + 1
+                    C2(I,J,K) = C2(I,J,K) + DWPCB(I,J,kk)*DLT
+                    IF(C2(I,J,K) < 1E-32) C2(I,J,K) = 1E-28
+
+                    IF(BioAcc) THEN
+                        PcbConWSZ(I,J,kk) = PcbConWSZ(I,J,kk) + DTxcSZDT(I,J,kk)*DLT
+                        PcbConWLZ(I,J,Kk) = PcbConWLZ(I,J,kk) + DTxcLZDT(I,J,kk)*DLT
+                        IF(PcbConWSZ(I,J,kk) < 1E-32) PcbConWSZ(I,J,kk) = 1E-28
+                        IF(PcbConWLZ(I,J,kk) < 1E-32) PcbConWLZ(I,J,kk) = 1E-28
+                    END IF
+                END DO
+            END DO
+        END DO
+
+        !------------- For sediment Layer ----------------------------------
+        DO I=1,MLOC
+            DO K=1,NTXVB
+                CONPCB_S1(I,K) = CONPCB_S1(I,K) + DSPCB(I,K,1)*DLT
+                CONPCB_S2(I,K) = CONPCB_S2(I,K) + DSPCB(I,K,2)*DLT
+                IF(CONPCB_S1(I,K) < 1E-32) CONPCB_S1(I,K) = 1E-28
+                IF(CONPCB_S2(I,K) < 1E-32) CONPCB_S2(I,K) = 1E-28
+            END DO
+        END DO
 
 
-     numTxvb = NCP - NTXVB - NBTCR + 1
-     !C2(:,:,numTxvb:NCP) = C2(:,:,numTxvb:NCP) + DWPCB(:,:,:)*DLT
 
-     DO I=1,MLOC
-        DO J=1,KBM1 
-            kk = 0
-            DO K=numTxvb,NCP
-                kk = kk + 1
-                C2(I,J,K) = C2(I,J,K) + DWPCB(I,J,kk)*DLT
-                IF(C2(I,J,K) < 1E-32) C2(I,J,K) = 1E-28
-
-                IF(BioAcc) THEN 
-                    PcbConWSZ(I,J,kk) = PcbConWSZ(I,J,kk) + DTxcSZDT(I,J,kk)*DLT
-                    PcbConWLZ(I,J,Kk) = PcbConWLZ(I,J,kk) + DTxcLZDT(I,J,kk)*DLT 
-                    IF(PcbConWSZ(I,J,kk) < 1E-32) PcbConWSZ(I,J,kk) = 1E-28
-                    IF(PcbConWLZ(I,J,kk) < 1E-32) PcbConWLZ(I,J,kk) = 1E-28
-                END IF
-            END DO 
-        END DO 
-     END DO
-
-     !------------- For sediment Layer ----------------------------------
-     DO I=1,MLOC
-       DO K=1,NTXVB
-        CONPCB_S1(I,K) = CONPCB_S1(I,K) + DSPCB(I,K,1)*DLT
-        CONPCB_S2(I,K) = CONPCB_S2(I,K) + DSPCB(I,K,2)*DLT
-        IF(CONPCB_S1(I,K) < 1E-32) CONPCB_S1(I,K) = 1E-28
-        IF(CONPCB_S2(I,K) < 1E-32) CONPCB_S2(I,K) = 1E-28
-       END DO
-     END DO
 
 END IF
 !--------------------------------------------------------------------------------- 
+
 
 !------------------------ Tracer kinetic update -------------------------------- 
 IF(TcrKntOn) THEN
@@ -1916,7 +1951,7 @@ END IF  ! for wqm calculations
                     WRITE(888,'(A)')'Hot start for tracers in water column'
                         DO ii=1,MGL
                             DO jj=1,KBM1
-                                WRITE(888,'(<numTcrtVrb>(e10.4,3x))')(C2_GL(ii,jj,kk),kk=numTcrtVrb,NCP)
+                                WRITE(888,'(*(e10.4,3x))')(C2_GL(ii,jj,kk),kk=numTcrtVrb,NCP)
                             END DO
                         END DO
                     CLOSE(888)
@@ -1924,10 +1959,10 @@ END IF  ! for wqm calculations
                     OPEN(UNIT=889, FILE=TcrSDRestartFile, ACTION = 'WRITE')
                     WRITE(889,'(A)')'Hot start for tracers in water column'
                         DO ii=1,MGL
-                                WRITE(889,'(<numTcrtVrb>(e10.4,3x))')(ConTcrSdm1_GL(ii,jj),jj=1,NBTCR)
+                                WRITE(889,'(*(e10.4,3x))')(ConTcrSdm1_GL(ii,jj),jj=1,NBTCR)
                         END DO
                         !DO ii=1,MGL
-                        !        WRITE(889,'(<numTcrtVrb>(e10.4,3x))')(ConTcrSdm2_GL(ii,jj),jj=1,NBTCR)
+                        !        WRITE(889,'(*(e10.4,3x))')(ConTcrSdm2_GL(ii,jj),jj=1,NBTCR)
                         !END DO
                     CLOSE(889)
                 END IF
@@ -1942,11 +1977,11 @@ END IF  ! for wqm calculations
                     TxcWCRestartFile = "outputs/TxcWCRestart"//TRIM(FileNum)//".dat"
                     OPEN(UNIT=875, FILE=TxcWCRestartFile, ACTION = 'WRITE')
                     WRITE(875,'(A)')'Hot start for toxics in water column'
-                    DO ii=1,MGL
-                        DO jj=1,KBM1
+                        DO ii=1,MGL
+                            DO jj=1,KBM1
                                 WRITE(875,'(*(e10.4,3x))')(C2_GL(ii,jj,kk),kk=numTxcVrb,NCP)
+                            END DO
                         END DO
-                    END DO
                     CLOSE(875)
 
                     TxcSD1RestartFile = "outputs/TxcSD1Restart"//TRIM(FileNum)//".dat"
@@ -3273,8 +3308,8 @@ END SUBROUTINE
 
 !-------------------- Initial setup for the program - added by Laki -------------------------
 SUBROUTINE MainSetup
-  USE MOD_WQM, ONLY: NumWqVrb,NumTxVrb,TxcKntOn, TxcOutput, NumTcrVrb, TcrKntOn, TcrtOutput
-  USE MOD_WQM, ONLY: TXCF_INC,TXCF_PNT,TXCF_OBC, TXCF_INC_SD,TCRF_INC,TCRF_PNT,TCRF_OBC,TCRF_INC_SD, &
+  USE MOD_WQM, ONLY: NumWqVrb,NumTxVrb,TxcKntOn, TxcOutput, NumTcrVrb, TcrKntOn, TcrtOutput, &
+                     & TXCF_INC,TXCF_PNT,TXCF_OBC, TXCF_INC_SD,TCRF_INC,TCRF_PNT,TCRF_OBC,TCRF_INC_SD, &
                      & TxcSdmInitType,TxcSdmUnfm,PCBTxcOn,MTLTxcOn,NumTxcOutVar,PTC_WC,PTC_SD,SED_DEN, &
                      & DFFCOEFS12,BRLVEL,MolWghtCng,HNRCFF,TcrSdmInitType,TcrSdmUnfm,BACTERIAON, &
                      & RADIONUCON,NOTCRKNTS,NumTcrOutVar,KnBact,C0SalBact,AlphaBact,ThetaBact, &
@@ -3283,13 +3318,19 @@ SUBROUTINE MainSetup
                      & GrwthSZ,GrwthLZ,CnbToDWSZ,LipidFracSZ,CnbToDWLZ, LipidFracLZ,TxcAccSZ,TxcAccLZ,DynUptkON, &
                      & OxgToCbnSZ,OxgToCbnLZ,OxgRspRateSZ,OxgRspRateLZ,WetToDryRtSZ, WetToDryRtLZ, EchToEoxSZ, & 
                      & EchToEoxLZ,AlphaSZ,AlphaLZ, VDiffCoff, KDecay,ExcLossSZ,ExcLossLZ,ZOO_DVM,ShpFacDVM,PeakTmDVM, &
-                     & SpanDVM,WmaxSZ,WmaxLZ,PrayLaySZ,PrayLayLZ,SleepLaySZ,SleepLayLZ
+                     & SpanDVM,WmaxSZ,WmaxLZ,PrayLaySZ,PrayLayLZ,SleepLaySZ,SleepLayLZ,ZOO_DVM,SDM_KNT,InitDstrSPM, &
+                     & DstrSdmHT,DstrSdmStress,DstrSdmErsn,DstrSdmDen,SPMConcen,SdmHTValue,SdmStress,SdmErsn, &
+                     & SdmDen,SdmPorosity,SPMWW0,SPMDensity,NExpnt,SPMInit_File,SdmTH_File,SdmStrss_File, &
+                     & SdmErsnCff_File,SdmDen_File,MW_M0,Sol_M0,Vtl_M0,Kh_M0,Cn_M0,Oxy_M0,YdOx_M0,MW_M1,KpAgl_M1,KpSPM_M1, &
+                     & KpPOC_M1,KpDOC_M1,Kd_M1,KdDOC_M1,YdKD_M1,KdML_M1,KdMLDOC_M1,YdKDLM_M1,MW_M2,KpAgl_M2,KpSPM_M2, &
+                     & KpPOC_M2,KpDOC_M2,Kd_M2,KdDOC_M2,YdKD_M2,KdML_M2,KdMLDOC_M2,YdKDLM_M2,Vtl_M2,Kh_M2,Cn_M2
+
   USE MOD_SIZES, ONLY: NCP, NTXVB, NBTCR, HydVersionNum
   USE MOD_CONTROL, ONLY: MSR
   IMPLICIT NONE
 
   CHARACTER(LEN = 64) :: FLAG_TXC, FLAG_TCR
-  INTEGER :: end_file,i
+  INTEGER :: end_file,i,NMLFile
   
 !------------------------- Reading Main setup file ------------------------------ 
   !INQUIRE(FILE='inputs/WQM_welcome.nml', IOSTAT = end_file)
@@ -3300,20 +3341,34 @@ SUBROUTINE MainSetup
     STOP
   END IF
 
-  NAMELIST /WQM_SETUP/ HydVersionNum,NumWqVrb,WqCalcOn,TxcKntOn,TcrKntOn,ZOO_DVM,NumTxVrb,NumTcrVrb
-  OPEN (UNIT=377,FILE='WQM_welcome.nml', ACTION = 'READ')
+  NAMELIST /WQM_SETUP/ HydVersionNum,NumWqVrb,WqCalcOn,TxcKntOn,TcrKntOn,ZOO_DVM,SDM_KNT,NumTxVrb,NumTcrVrb
+  OPEN (NEWUNIT=NMLFile,FILE='WQM_welcome.nml', ACTION = 'READ')
 
-  READ(377,NML = WQM_SETUP, IOSTAT = end_file)
+  READ(NMLFile,NML = WQM_SETUP, IOSTAT = end_file)
   IF(end_file /= 0) THEN 
     WRITE(*,*)'Invalid namelist format'
     STOP 
   END IF
+
+  !------------------------------ sediment processes -----------------------------
+  IF(SDM_KNT == .TRUE.) THEN
+    NAMELIST /SDM_SETUP/ InitDstrSPM,SPMConcen,DstrSdmHT,SdmHTValue,DstrSdmStress,SdmStress, &
+                        & DstrSdmErsn,SdmErsn,DstrSdmDen,SdmDen,SdmPorosity,SPMWW0, &
+                        & SPMDensity,NExpnt,SPMInit_File,SdmTH_File,SdmStrss_File, &
+                        & SdmErsnCff_File,SdmDen_File
+    READ(NMLFile,NML = SDM_SETUP, IOSTAT = end_file)
+    IF(end_file /= 0) THEN
+        WRITE(*,*)'Invalid namelist format'
+        STOP
+    END IF
+  END IF
+
   !------------------------------------------------------------------------------ 
   IF(TxcKntOn == .TRUE.) THEN
     NAMELIST /TXC_SETUP/ TXCF_INC,TXCF_PNT,TXCF_OBC,TXCF_INC_SD,TxcSdmInitType, &
                         & TxcSdmUnfm,PCBTxcOn,MTLTxcOn,BioAcc,NumTxcOutVar,TxcHotstart, &
                         & TxcHotWC,TxcHotSD1,TxcHotSD2
-    READ(377,NML = TXC_SETUP, IOSTAT = end_file)
+    READ(NMLFile,NML = TXC_SETUP, IOSTAT = end_file)
     IF(end_file /= 0) THEN
         WRITE(*,*)'Invalid namelist format for toxics'
     END IF
@@ -3326,22 +3381,32 @@ SUBROUTINE MainSetup
         ALLOCATE(MolWghtCng(NumTxVrb))
         NAMELIST /TXC_PARAMETER_PCB/ PTC_WC,PTC_SD,SED_DEN,DFFCOEFS12,BRLVEL,MolWghtCng, &
                             & HNRCFF,KowPCB,VDiffCoff,KDecay
-        READ(377,NML = TXC_PARAMETER_PCB, IOSTAT = end_file)
-        ALLOCATE(PCBOutVrb(NumTxcOutVar))
-        NAMELIST /TXC_OUT_PCB/PCBOutVrb
-        READ(377,NML = TXC_OUT_PCB, IOSTAT = end_file)
+        READ(NMLFile,NML = TXC_PARAMETER_PCB, IOSTAT = end_file)
     END IF
+
+    ALLOCATE(PCBOutVrb(NumTxcOutVar))
+    NAMELIST /TXC_OUT_PCB/PCBOutVrb
+    READ(NMLFile,NML = TXC_OUT_PCB, IOSTAT = end_file)
+
+    IF(MTLTxcOn == .TRUE.) THEN
+        NAMELIST /TXC_PARAMETER_MTL/ MW_M0,Sol_M0,Vtl_M0,Kh_M0,Cn_M0,Oxy_M0,YdOx_M0,MW_M1,KpAgl_M1,KpSPM_M1,KpPOC_M1, &
+            & KpDOC_M1,Kd_M1,KdDOC_M1,YdKD_M1,KdML_M1,KdMLDOC_M1,YdKDLM_M1,MW_M2,KpAgl_M2,KpSPM_M2,KpPOC_M2,KpDOC_M2, &
+            & Kd_M2,KdDOC_M2,YdKD_M2,KdML_M2,KdMLDOC_M2,YdKDLM_M2,Vtl_M2,Kh_M2,Cn_M2
+
+        READ(NMLFile,NML=TXC_PARAMETER_MTL,IOSTAT = end_file)
+    END IF
+
 
     IF(BioAcc) THEN 
         NAMELIST /TXC_BIOACCM/TxcAccSZ,TxcAccLZ,KuptkSZ,KuptkLZ,GrwthSZ,GrwthLZ,CnbToDWSZ,CnbToDWLZ, &
                     & LipidFracSZ, LipidFracLZ, AlphaSZ, AlphaLZ, ExcLossSZ, ExcLossLZ, DynUptkON
-        READ(377,NML = TXC_BIOACCM, IOSTAT = end_file)
+        READ(NMLFile,NML = TXC_BIOACCM, IOSTAT = end_file)
     END IF
 
     IF((BioAcc == .TRUE.) .AND. (DynUptkON == .TRUE.)) THEN 
         NAMELIST /TXC_BIOACCM_UPTAKE/OxgToCbnSZ,OxgToCbnLZ,OxgRspRateSZ,OxgRspRateLZ,WetToDryRtSZ, &
                     & WetToDryRtLZ, EchToEoxSZ, EchToEoxLZ 
-        READ(377,NML = TXC_BIOACCM_UPTAKE, IOSTAT = end_file)
+        READ(NMLFile,NML = TXC_BIOACCM_UPTAKE, IOSTAT = end_file)
     END IF
 
   END IF
@@ -3349,7 +3414,7 @@ SUBROUTINE MainSetup
   IF(TcrKntOn == .TRUE.) THEN 
     NAMELIST /TCR_SETUP/ TCRF_INC,TCRF_PNT,TCRF_OBC,TCRF_INC_SD,TcrSdmInitType, &
                 & TcrSdmUnfm,BACTERIAON,RADIONUCON,NOTCRKNTS,NumTcrOutVar
-    READ(377,NML = TCR_SETUP, IOSTAT = end_file)
+    READ(NMLFile,NML = TCR_SETUP, IOSTAT = end_file)
     IF(end_file /= 0) THEN 
         WRITE(*,*)'Invalid namelist format for tracer'
     END IF
@@ -3362,21 +3427,21 @@ SUBROUTINE MainSetup
 
     IF(BACTERIAON) THEN 
         NAMELIST /TCR_PARAMETER_FB/KnBact,C0SalBact,AlphaBact,ThetaBact
-        READ(377,NML = TCR_PARAMETER_FB, IOSTAT = end_file)
+        READ(NMLFile,NML = TCR_PARAMETER_FB, IOSTAT = end_file)
     END IF
 
     IF(RADIONUCON) THEN 
         ALLOCATE(RnHalfTime(NumTcrVrb))
         ALLOCATE(RnKd(NumTcrVrb))
         NAMELIST /TCR_PARAMETER_RN/RnHalfTime,RnKd
-        READ(377,NML = TCR_PARAMETER_RN, IOSTAT = end_file)
+        READ(NMLFile,NML = TCR_PARAMETER_RN, IOSTAT = end_file)
         NAMELIST /SEDIMENT_PARA/VonKrmn,Rgfh,PtcDensity,ErsnCoeff,CrtShear,SdmPrst
-        READ(377,NML = SEDIMENT_PARA, IOSTAT = end_file)
+        READ(NMLFile,NML = SEDIMENT_PARA, IOSTAT = end_file)
     END IF
 
     ALLOCATE(TcrOutVrb(NumTcrOutVar))
     NAMELIST /TCR_OUT/TcrOutVrb
-    READ(377,NML = TCR_OUT, IOSTAT = end_file) 
+    READ(NMLFile,NML = TCR_OUT, IOSTAT = end_file)
 
   END IF
   !------------------------------------------------------------------------------
@@ -3385,7 +3450,7 @@ SUBROUTINE MainSetup
   IF(ZOO_DVM == .TRUE.) THEN
         NAMELIST /DVM_ZOOP/ShpFacDVM,PeakTmDVM,SpanDVM,WmaxSZ,WmaxLZ,PrayLaySZ,&
                     PrayLayLZ,SleepLaySZ,SleepLayLZ
-        READ(377,NML = DVM_ZOOP, IOSTAT = end_file)
+        READ(NMLFile,NML = DVM_ZOOP, IOSTAT = end_file)
   END IF
 
  IF((TxcKntOn == .FALSE.) .AND. (NumTxVrb > 0)) THEN
@@ -3408,7 +3473,7 @@ SUBROUTINE MainSetup
     STOP
   END IF
 
- CLOSE(377)
+ CLOSE(NMLFile)
 
     NCP = NumWqVrb + NumTxVrb + NumTcrVrb
     NTXVB = NumTxVrb
@@ -3485,18 +3550,18 @@ IMPLICIT NONE
 
 INTEGER, INTENT(IN) :: DayNbm
 CHARACTER(LEN = 64) :: flname
-INTEGER :: i,j,k
+INTEGER :: i,j,k,tempflunit
 
 WRITE(flname,400), INT(DayNbm)
-OPEN(UNIT = 77, FILE = './outputs/Txc_Hotstr'//TRIM(flname)//'.dat', ACTION = 'WRITE')
+OPEN(NEWUNIT = tempflunit, FILE = './outputs/Txc_Hotstr'//TRIM(flname)//'.dat', ACTION = 'WRITE')
 
-WRITE(77, FMT='(A)')'Initial conditions for toxics'
+WRITE(tempflunit, FMT='(A)')'Initial conditions for toxics'
 DO i=1,MGL
   DO j=1,KBM1 
-    WRITE(77,*)(CONPCB_WGL(i,j,k), k=1,NumTxVrb)
+    WRITE(tempflunit,*)(CONPCB_WGL(i,j,k), k=1,NumTxVrb)
   END DO
 END DO
-cLOSE(77)
+cLOSE(tempflunit)
 
 400 FORMAT(I5.5)
 END SUBROUTINE

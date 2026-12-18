@@ -167,9 +167,9 @@
 #--------------------------------------------------------------------------
 
 MAIN  = mod_prec.F	mod_types.F	mod_utils.F	mod_input.F	mod_control.F	\
-	mod_lims.F	mod_bcs.F	mod_sizes.F	mod_hydrovars.F	\
-	mod_buffers.F 	mod_fileinfo.F					\
-	mod_wqm.F	mod_zoop.F	mod_wqminit.F	dens2.F		\
+	mod_lims.F	mod_bcs.F	mod_sizes.F	\
+	mod_buffers.F 	mod_fileinfo.F	\
+	mod_wqm.F	mod_hydrovars.F	 mod_zoop.F	mod_wqminit.F	dens2.F		\
 	utilities.F	mod_par.F	mod_wd.F	mod_sed_sav_exchange_vars.F	\
 	bracket.F	mod_sed_sf_exchange_vars.F 	mod_sf.F	\
 	mod_sed_df_exchange_vars.F	mod_df.F	mod_owq.F	\

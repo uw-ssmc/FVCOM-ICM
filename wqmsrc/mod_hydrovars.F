@@ -51,6 +51,7 @@ Module MOD_HYDROVARS
       Use MOD_PREC, Only: SP
       Use MOD_LIMS, Only: NSTATIONMAX, KB, KBM1, NTLOC, MTLOC
       Use MOD_TYPES, Only: BC
+      USE MOD_WQM, ONLY: SDM_KNT
   !
       Use MOD_SIZES, Only: MGL, NGL, NOBTY, NCP !!LB added NCP 17may2016
 
@@ -135,6 +136,7 @@ Module MOD_HYDROVARS
   !
       Real (SP), Allocatable :: WTS (:, :)!!VERTICAL VELOCITY IN SIGMA SYSTEM
       Real (SP), Allocatable :: UARD_OBCN (:)!! tykim
+      REAL (SP), ALLOCATABLE :: HydTAU(:)
       Real (SP), Allocatable :: XFLUX_OBC (:, :)!! tykim
   !         REAL(SP), ALLOCATABLE :: WTTS(:,:)       !!VERTICAL VELOCITY IN SIGMA SYSTEM     !WLong, never used
       Real (SP), Allocatable :: KH (:, :)!!TURBULENT DIFFUSIVITY
@@ -150,6 +152,7 @@ Module MOD_HYDROVARS
       Real (SP), Allocatable :: WNC1 (:, :)
       Real (SP), Allocatable :: WTSNC1 (:, :)
       Real (SP), Allocatable :: UARD_OBCNNC1 (:)
+      REAL (SP), ALLOCATABLE :: HydTAUL_NC1(:)
       Real (SP), Allocatable :: XFLUX_OBCNC1 (:, :)
       Real (SP), Allocatable :: DTFANC1 (:)
       Real (SP), Allocatable :: KHNC1 (:, :)
@@ -162,6 +165,7 @@ Module MOD_HYDROVARS
       Real (SP), Allocatable :: WNC2 (:, :)
       Real (SP), Allocatable :: WTSNC2 (:, :)
       Real (SP), Allocatable :: UARD_OBCNNC2 (:)
+      REAL (SP), ALLOCATABLE :: HydTAUL_NC2(:)
       Real (SP), Allocatable :: XFLUX_OBCNC2 (:, :)
       Real (SP), Allocatable :: DTFANC2 (:)
       Real (SP), Allocatable :: KHNC2 (:, :)
@@ -329,6 +333,12 @@ Contains
          WTSNC1 = 0.0
          Allocate (UARD_OBCNNC1(0:NOBTY+1))
          UARD_OBCNNC1 = 0.0
+
+        IF(SDM_KNT) THEN
+            ALLOCATE (HydTAUL_NC1(0:NTLOC))
+            HydTAUL_NC1 = 0.0
+        END IF
+
          Allocate (XFLUX_OBCNC1(0:NOBTY, KBM1))
          XFLUX_OBCNC1 = 0.0
          Allocate (DTFANC1(0:MTLOC))
@@ -352,6 +362,12 @@ Contains
          WTSNC2 = 0.0
          Allocate (UARD_OBCNNC2(0:NOBTY+1))
          UARD_OBCNNC2 = 0.0
+
+         IF(SDM_KNT) THEN
+            ALLOCATE (HydTAUL_NC2(0:NTLOC))
+            HydTAUL_NC2 = 0.0
+         END IF
+
          Allocate (XFLUX_OBCNC2(0:NOBTY, KBM1))
          XFLUX_OBCNC2 = 0.0
          Allocate (DTFANC2(0:MTLOC))

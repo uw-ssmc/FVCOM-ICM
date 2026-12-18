@@ -54,12 +54,13 @@ Contains
       Subroutine HYDRO ()
          Use MOD_PREC, Only: SP
          Use MOD_HYDROVARS, Only: UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
-        & XFLUX_OBCNC2, DTFANC2, KHNC2, TNC2, SNC2, ELNC2, &
+        & XFLUX_OBCNC2, DTFANC2, KHNC2, TNC2, SNC2, ELNC2, HydTAUL_NC2, &
         & num_hyd_ints, NCFILE_PREFIX, NCFILE_SUFFIX, NCFILE_NUMBER, &
         & FORMAT_STR, hydro_dir, hydro_filenumwidth, &
         & hydro_filenumstart, hydro_Nrec, IFNC, NTRECNC, NTHYDRO
 
          Use MOD_CONTROL, Only: MSR, PAR
+         USE MOD_WQM, only: SDM_KNT
     !
          Use MOD_LIMS, Only: MTLOC, KBM1
          Use MOD_SIZES, Only: NCP
@@ -112,18 +113,30 @@ Contains
            & (NCFILE_NUMBER) // TRIM (NCFILE_SUFFIX)
             If (MSR) WRITE (*,*) 'NCFILE=', TRIM (NCFILE)
        
-            Call NCD_READ_OPEN (NCFILE, UNC2, VNC2, WTSNC2, &
-           & UARD_OBCNNC2, XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, &
-           & SNC2, NTRECNC)!        -- time record number corresponding to index of 'time' variable in NCFILE
+           IF(SDM_KNT) THEN
+               Call NCD_READ_OPEN (NCFILE, UNC2, VNC2, WTSNC2, &
+               & UARD_OBCNNC2, XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, &
+               & SNC2, NTRECNC, HydTAUL_NC2)!        -- time record number corresponding to index of 'time' variable in NCFILE
+           ELSE
+               Call NCD_READ_OPEN (NCFILE, UNC2, VNC2, WTSNC2, &
+               & UARD_OBCNNC2, XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, &
+               & SNC2, NTRECNC)!        -- time record number corresponding to index of 'time' variable in NCFILE
+           END IF
+
        !                                    ----------------------------------------------------------------------------------------
        !Wen Long                           !*** the unit of xflux_obc should be [m][m/s][concentration]  i.e. [m^2/s][concentration]
        !                                   !    where concentration could be for dye, deg-C for temperature, psu for salinity
        !                                   !    FVCOM is not clear on what unit xflux_obc has, but the calculation gives (velocity *
        !
          Else
-       !
-            Call NCD_READ (NCFILE, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
-           & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2, NTRECNC)
+
+           IF(SDM_KNT) THEN
+               Call NCD_READ (NCFILE, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
+               & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2, NTRECNC, HydTAUL_NC2)
+           ELSE
+               Call NCD_READ (NCFILE, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
+               & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2, NTRECNC)
+           END IF
        !
          End If
     !
@@ -133,7 +146,7 @@ Contains
   !
 #if defined (MULTIPROCESSOR)
       Subroutine BROADCAST_HYDRO (MPI_SRC, UL, VL, WTSL, UARD_OBCNL, &
-     & XFLUX_OBCL, DTFAL, KHL, ELL, TL, SL)
+     & XFLUX_OBCL, DTFAL, KHL, ELL, TL, SL, HydTAUL)
     !
     !
     !Subroutine to broadcast hydrodynamic fields to child processes from master process
@@ -141,7 +154,8 @@ Contains
          Use MOD_LIMS, Only: NLOC, MLOC, KB, KBM1, NTLOC, MTLOC
     !
          Use MOD_WQM, Only: UL_GL, VL_GL, WTSL_GL, UARD_OBCN_GL, &
-        & XFLUX_OBC_GL, DTFAL_GL, KHL_GL, ELL_GL, SL_GL, TL_GL
+        & XFLUX_OBC_GL, DTFAL_GL, KHL_GL, ELL_GL, SL_GL, TL_GL, HydTAU_GL, &
+        & SDM_KNT
     !
          Use MOD_SIZES, Only: MGL, NGL, NOBTY
     !
@@ -165,6 +179,7 @@ Contains
          Real (SP), Dimension (0:MTLOC, KBM1), Intent (Out) :: TL, SL !Wen Long changed KB to KBM1 for TL,SL
          Real (SP), Dimension (0:MTLOC), Intent (Out) :: ELL, DTFAL
          Real (SP), Dimension (0:NOBTY+1), Intent (Out) :: UARD_OBCNL
+         REAL (SP), DIMENSION (0:NTLOC), INTENT (OUT), OPTIONAL :: HydTAUL
          Real (SP), Dimension (0:NOBTY, KBM1), Intent (Out) :: &
         & XFLUX_OBCL
     !
@@ -188,6 +203,13 @@ Contains
             MPI_COUNT_TMP = NOBTY + 1
             Call MPI_BCAST (UARD_OBCN_GL, MPI_COUNT_TMP, MPI_CDF, &
            & MPI_SRC, MPI_COMM_WORLD, IERR)
+
+           IF(SDM_KNT) THEN
+            MPI_COUNT_TMP = NGL
+            CALL MPI_BCAST (HydTAU_GL, MPI_COUNT_TMP, MPI_CDF, &
+                       & MPI_SRC, MPI_COMM_WORLD, IERR)
+           END IF
+
             MPI_COUNT_TMP = NOBTY * KBM1
             Call MPI_BCAST (XFLUX_OBC_GL, MPI_COUNT_TMP, MPI_CDF, &
            & MPI_SRC, MPI_COMM_WORLD, IERR)
@@ -281,6 +303,16 @@ Contains
                End Do
             End Do
        !
+          IF(PRESENT(HydTAUL)) THEN
+            DO I=1, NLOC
+                 HydTAUL (I) = HydTAU_GL(EGID(I))
+            END DO
+
+            DO I = 1, NHE
+                 HydTAUL (I+NLOC) = HydTAU_GL (HE_LST(I))
+            END DO
+          END IF
+
             UARD_OBCNL = - 99999
             K = 0
             Do I = 1, NOBTY

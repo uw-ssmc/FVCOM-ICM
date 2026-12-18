@@ -52,7 +52,7 @@ Subroutine BCOND_WQM
   !==============================================================================|
   !
   !------------------------------------------------------------------------------|
-      Use MOD_SIZES, Only: NCP, NOBTY
+      Use MOD_SIZES, Only: NCP, NOBTY,NTXVB, NBTCR
       Use MOD_PREC, Only: SP
       Use MOD_LIMS, Only: KBM1, NUMQBC, IINT
   !
@@ -66,7 +66,7 @@ Subroutine BCOND_WQM
   !MOD_CONTROL out of MOD_HYDROVARS and put the used variables here
       Use MOD_CONTROL, Only: DTI, INFLOW_TYPE, POINT_ST_TYPE, MSR
       Use MOD_BCS, Only: INODEQ, ICELLQ, QBC_TM, DWDIS, WDIS, N_ICELLQ
-      Use MOD_WQM, Only: C2, C2F, NAC, AC, JDAY, SALT, DLT !
+      Use MOD_WQM, Only: C2, C2F, NAC, AC, JDAY, SALT, DLT,TxcKntOn !
       Use MOD_PREC, Only: SP
       Use MOD_OBCS, Only: NEXT_OBC, DLTN_OBC
       Implicit None
@@ -76,7 +76,7 @@ Subroutine BCOND_WQM
      & RAMP_TS
       Real (SP) :: TAasFsalt 
       Integer :: stepsIn1day 
-      Integer :: L1, L2, IERR
+      Integer :: L1, L2, IERR, ncp_id
       Real (SP) :: CC, CP, PERT, PERT_NEXT
       Real (SP), Allocatable :: TTMP (:, :)
       Real (SP) :: TY2D_N, TYC2F
@@ -156,6 +156,14 @@ Subroutine BCOND_WQM
          End Do
      !---------End
 #endif
+       IF(TxcKntOn) THEN
+            ncp_id = NCP - NTXVB - NBTCR + 1
+                DO K=1, KBM1
+                    DO I=1, IOBCN
+                        WQOBC_TMP(I,K,ncp_id:NCP) = 0.0000
+                    END DO
+                END DO
+       END IF
 
 
      !RAMP_TS = Tanh (FLOAT(IINT)/FLOAT(8640+1)) !this is only the same as HYD if DLT=10sec

@@ -275,6 +275,7 @@ Module MOD_WQM
       Real (CDF_PREC), Allocatable, Dimension (:) :: ELL_GL, DTFAL_GL !zeta,dtfa
       Real (CDF_PREC), Allocatable, Dimension (:) :: UARD_OBCN_GL !uard_obcn
       Real (CDF_PREC), Allocatable, Dimension (:, :) :: XFLUX_OBC_GL !xflux_obc
+      REAL (CDF_PREC), ALLOCATABLE, DIMENSION (:) :: HydTAU_GL
 
   !Adi2/13/18: to save solids
       Real (SP), Allocatable, Dimension (:, :) :: TSS_GL, KESS_GL, SSI_GL, TURB_GL, PARAD_GL
@@ -654,7 +655,7 @@ Module MOD_WQM
      & PL2_GL (:, :), FI1_GL (:, :), FI2_GL (:, :), B1SZ_GL (:, :), &
      & B1LZ_GL (:, :), B2SZ_GL (:, :), B2LZ_GL (:, :), PR1_GL (:, :), &
      & PR2_GL (:, :), IAVG_GL (:, :), IK1_GL (:, :), IK2_GL (:, :), IK1 &
-     & (:, :), IK2 (:, :)! local IK for alg 2
+     & (:, :), IK2 (:, :) ! local IK for alg 2
   !
   !Wen Long added the following for debugging DOXG source and sinks in water column
   !
@@ -736,6 +737,7 @@ Module MOD_WQM
  REAL(SP), ALLOCATABLE, DIMENSION (:, :) :: RdcnConWS2_GL, RdcnConPOCS2_GL, RdcnConDOCS2_GL, RdcnConSldS2_GL
  REAL(SP), ALLOCATABLE, DIMENSION (:) :: RdcnConTS1, RdcnConTS1_GL, RdcnConTS2, RdcnConTS2_GL, SedFlux, SusFlux, BtmShear
  REAL(SP), ALLOCATABLE, DIMENSION (:) :: ULND,VLND,WWLND,SdmHT,SdmBRL, POCSD, PONSD, POPSD
+ REAL(SP), ALLOCATABLE, DIMENSION (:) :: SdmCrtStress,SdmErsnCoff,SdmDensity,SdmDryDen
  LOGICAL :: WqCalcOn
  !---------------------------------- Toxics cmm parameters --------------------------------------
  CHARACTER(LEN = 1024) :: TXCF_INC,TXCF_PNT,TXCF_OBC,TXCF_INC_SD,TxcHotWC,TxcHotSD1,TxcHotSD2,TxcAccSZ,TxcAccLZ
@@ -757,11 +759,20 @@ Module MOD_WQM
  CHARACTER(LEN = 30), ALLOCATABLE, DIMENSION (:) :: TCROutVrb
  !---------------------------------- sediment cmm parameters ------------------------------------
  REAL(SP) :: VonKrmn,Rgfh,PtcDensity,ErsnCoeff,CrtShear,SdmPrst
+ REAL(SP) :: SPMConcen,SdmHTValue,SdmStress,SdmErsn,SdmDen,SdmPorosity,SPMWW0,SPMDensity,NExpnt
+ CHARACTER(LEN = 1024) :: SPMInit_File,SdmTH_File,SdmStrss_File,SdmErsnCff_File,SdmDen_File
+ LOGICAL :: SDM_KNT,InitDstrSPM,DstrSdmHT,DstrSdmStress,DstrSdmErsn,DstrSdmDen
+
  !---------------------------------- Carbonate chemistry impact on Bio --------------------------
  REAL(SP) :: A_P1, A_P2, B_P1, B_P2, C_P1, C_P2, D_P1, D_P2
  !---------------------------------- zooplankton DVM parameters ---------------------------------
  REAL(SP) :: ShpFacDVM,PeakTmDVM,SpanDVM,WmaxSZ,WmaxLZ,PrayLaySZ,PrayLayLZ,SleepLaySZ,SleepLayLZ
  LOGICAL :: ZOO_DVM
+ !---------------------------------- metal toxics related parameters ----------------------------
+ REAL(SP) :: MW_M0,Sol_M0,Vtl_M0,Kh_M0,Cn_M0,Oxy_M0,YdOx_M0
+ REAL(SP) :: MW_M1,KpAgl_M1,KpSPM_M1,KpPOC_M1,KpDOC_M1,Kd_M1,KdDOC_M1,YdKD_M1,KdML_M1,KdMLDOC_M1,YdKDLM_M1
+ REAL(SP) :: MW_M2,KpAgl_M2,KpSPM_M2,KpPOC_M2,KpDOC_M2,Kd_M2,KdDOC_M2,YdKD_M2,KdML_M2,KdMLDOC_M2,YdKDLM_M2
+ REAL(SP) :: Vtl_M2,Kh_M2,Cn_M2
 
 
 Contains
@@ -778,8 +789,36 @@ Contains
          T = 0.0
          Allocate (SSI(0:MTLOC, KBM1))
          SSI = 0.0
-         Allocate (SPM(0:MTLOC, KBM1))
-         SPM = 0.0
+         IF(SDM_KNT)THEN
+               Allocate (SPM(0:MTLOC, KBM1))
+               SPM = 0.0
+               Allocate (DTSPM(0:MTLOC, KBM1))
+               DTSPM = 0.0
+               Allocate (WSPM(0:MTLOC, KBM1))
+               WSPM = 0.0
+               ALLOCATE (ULND(0:MTLOC))
+               ULND = 0.0
+
+               Allocate (SedFlux(0:MTLOC))
+               SedFlux = 0.0
+               Allocate (SusFlux(0:MTLOC))
+               SusFlux = 0.0
+               Allocate (BtmShear(0:MTLOC))
+               BtmShear = 0.0
+               Allocate (SdmHT(0:MTLOC))
+               SdmHT = 0.0
+               Allocate (SdmCrtStress(0:MTLOC))
+               SdmCrtStress = 0.0
+               Allocate (SdmErsnCoff(0:MTLOC))
+               SdmErsnCoff = 0.0
+               Allocate (SdmDensity(0:MTLOC))
+               SdmDensity = 0.0
+               Allocate (SdmDryDen(0:MTLOC))
+               SdmDryDen = 0.0
+               Allocate (SdmBRL(0:MTLOC))
+               SdmBRL = 0.0
+
+         END IF
          Allocate (B1(0:MTLOC, KBM1))
          B1 = 0.0
          Allocate (B2(0:MTLOC, KBM1))
@@ -1026,8 +1065,6 @@ Contains
          WSU = 0.0
          Allocate (WSSHI(0:MTLOC, KBM1))
          WSSHI = 0.0
-         Allocate (WSPM(0:MTLOC, KBM1))
-         WSPM = 0.0
 
     !
          Allocate (FLXSPIB1(MTLOC, KBM1))
@@ -1699,8 +1736,11 @@ Contains
          UARD_OBCN_GL = 0.0
          Allocate (XFLUX_OBC_GL(NOBTY, KBM1))
          XFLUX_OBC_GL = 0.0
-    !
-    !
+
+         IF(SDM_KNT == .TRUE.) THEN
+               ALLOCATE (HydTAU_GL(NGL))
+               HydTAU_GL = 0.0
+         END IF
 
          !--Wen Long  added the following algae debugging global variables here ---
     !
