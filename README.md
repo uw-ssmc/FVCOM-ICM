@@ -1,6 +1,6 @@
 # FVCOM-ICM v5.0
 
-FVCOM-ICM v5.0 is a development of the FVCOM-ICM 4.0 model. The 4.0 release and its background are available from the [FVCOM-ICM project](https://github.com/ssmc-uw/FVCOM-ICM).
+FVCOM-ICM v5.0 is a development of the FVCOM-ICM 4.0 model. 
 
 FVCOM-ICM originated at the University of Massachusetts with support from the U.S. Army Corps of Engineers. Pacific Northwest National Laboratory (PNNL) subsequently developed and applied the model for water-quality studies in Puget Sound, the Georgia Basin, and the Strait of Juan de Fuca (Salish Sea).
 
