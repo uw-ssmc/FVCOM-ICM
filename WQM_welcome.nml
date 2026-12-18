@@ -5,9 +5,35 @@
     WqCalcOn = .TRUE.
     TxcKntOn = .TRUE.  ! Switch for calculating toxic(PCB)kinetics: ON or OFF
     TcrKntOn = .FALSE.   ! Switch for calculating Bacteria/pollutant kinetics: ON or OFF 
+    ZOO_DVM = .FALSE.    ! Switch for diel vertical migration of zooplankton
+    SDM_KNT = .FALSE.    ! Switch for sediment processes (erosion/re-suspension)
+    MTLTxcOn - .FALSE.   ! Switch for heavy metal processes
     NumTxVrb = 1        ! No. of Toxics contaminant variables (No. of PCB congeners)
     NumTcrVrb = 0       ! No. of tracer/Bacteria/pollutant variables 
 / 
+
+&SDM_SETUP
+    !--------------- input data files/parameters for sediment processes module ---------------
+    InitDstrSPM = .TRUE.
+    SPMConcen = 0.03
+    DstrSdmHT = .TRUE.
+    SdmHTValue = 0.01
+    DstrSdmStress = .TRUE.
+    SdmStress = 0.05
+    DstrSdmErsn = .TRUE.
+    SdmErsn = 0.5
+    DstrSdmDen = .TRUE.
+    SdmDen = 1500.0
+    SdmPorosity = 0.54
+    SPMWW0 = 0.00004337
+    SPMDensity = 1.716E06
+    NExpnt = 5.5
+    SPMInit_File = 'inputs/InitSPM.dat'
+    SdmTH_File = 'inputs/SdmThickness.dat'
+    SdmStrss_File = 'inputs/SdmCrtStress.dat'
+    SdmErsnCff_File = 'inputs/SdmErsnCoff.dat'
+    SdmDen_File = 'inputs/SdmDensity.dat'
+/
 
 &TXC_SETUP
     !--------------- input data files for toxic module ---------------
@@ -56,6 +82,42 @@
     !PcbConW_S2 - PCBs in dissolved phase of sediment layer 2
     !PcbCon_POCS2 - PCBs in POC of sediment layer 2
     !PcbCon_DOCS2 - PCBs in DOC of sediment layer 2
+/
+
+&TXC_PARAMETER_MTL
+    ! Read only when  is enabled; values below are from WQM_welcome_laki.nml.
+    MW_M0 = 200.6
+    Sol_M0 = 56
+    Vtl_M0 = 0.006
+    Kh_M0 = 0.09
+    Cn_M0 = 2e-3
+    Oxy_M0 = 1e-3
+    YdOx_M0 = 1.0
+    MW_M1 = 271.52
+    KpAgl_M1 = 1.5e5
+    KpSPM_M1 = 2.0e5
+    KpPOC_M1 = 1.0e5
+    KpDOC_M1 = 1.0e5
+    Kd_M1 = 5.0e-2
+    KdDOC_M1 = 1e-3
+    YdKD_M1 = 1.0
+    KdML_M1 = 1e-3
+    KdMLDOC_M1 = 1e-3
+    YdKDLM_M1 = 1.07
+    MW_M2 = 230.66
+    KpAgl_M2 = 1.0e5
+    KpSPM_M2 = 2.0e5
+    KpPOC_M2 = 1.0e5
+    KpDOC_M2 = 2.0e5
+    Kd_M2 = 5.0e-2
+    KdDOC_M2 = 1e-3
+    YdKD_M2 = 0.93
+    KdML_M2 = 5e-2
+    KdMLDOC_M2 = 1e-3
+    YdKDLM_M2 = 0.93
+    Vtl_M2 = 1.9e-5
+    Kh_M2 = 4.5e-6
+    Cn_M2 = 0.0
 /
 
 &TXC_BIOACCM
@@ -130,5 +192,18 @@
 &TCR_OUT 
     !-------------- Tracer related output variables (for bacteria or RN or other passive tracer) for netcdf output -------------
     TCROutVrb = 'TcrtConW'
+/
+
+&DVM_ZOOP
+    !--------------- input parameters for DVM module ---------------
+    ShpFacDVM = 12.0
+    PeakTmDVM = 12.0
+    SpanDVM = 6.0
+    WmaxSZ = 0.0001    ! m/s
+    WmaxLZ = 0.0002    ! m/s
+    PrayLaySZ = 1
+    PrayLayLZ = 1
+    SleepLaySZ = 8
+    SleepLayLZ = 8
 /
 
