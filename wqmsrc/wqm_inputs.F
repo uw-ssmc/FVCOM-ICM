@@ -64,9 +64,9 @@ Subroutine INPUTS ()
      & WTSNC1, UARD_OBCNNC1, XFLUX_OBCNC1, DTFANC1, KHNC1, TNC1, SNC1, &
      & ELNC1, UNC2, VNC2, WNC2, WTSNC2, UARD_OBCNNC2, XFLUX_OBCNC2, &
      & DTFANC2, KHNC2, TNC2, SNC2, ELNC2, NCFILE_PREFIX, NCFILE_SUFFIX, &
-     & NCFILE_NUMBER, FORMAT_STR, hydro_dir, hydro_prefix, &
-     & hydro_suffix, hydro_filenumwidth, hydro_filenumstart, &
-     & hydro_Nrec, t_his_dlt, Nstation, NstationNum_GL, t_stn_dlt, &
+     & NCFILE_NUMBER, FORMAT_STR, hydro_dir, hydro_prefix, HydTAUL_NC1, &
+     & hydro_suffix, hydro_filenumwidth, hydro_filenumstart, HydTAUL_NC2, &
+     & hydro_Nrec, t_his_dlt, Nstation, NstationNum_GL, t_stn_dlt, HydTAU, &
      & hydro_netcdf, wqm_history, wqm_stations, IFNC, NTRECNC, NTHYDRO, &
      & HYDRO_GEOM_ALLOC, HYDRO_ALLOC, RHO, HIS_OUTDIR,STN_OUTDIR,SIGVAR,SIGVARC !LB added RHO to call DENS2 8jan2016
   !
@@ -892,9 +892,13 @@ Subroutine INPUTS ()
       NCFILE = TRIM (hydro_dir) // TRIM (NCFILE_PREFIX) // TRIM &
      & (NCFILE_NUMBER) // TRIM (NCFILE_SUFFIX)
   !
+   IF(ALLOCATED(HydTAUL_NC1)) THEN
+      Call NCD_READ_OPEN (NCFILE, UNC1, VNC1, WTSNC1, UARD_OBCNNC1, &
+     & XFLUX_OBCNC1, DTFANC1, KHNC1, ELNC1, TNC1, SNC1, NTRECNC, HydTAUL_NC1)!reading NTRECNC'th record in NCFILE
+   ELSE
       Call NCD_READ_OPEN (NCFILE, UNC1, VNC1, WTSNC1, UARD_OBCNNC1, &
      & XFLUX_OBCNC1, DTFANC1, KHNC1, ELNC1, TNC1, SNC1, NTRECNC)!reading NTRECNC'th record in NCFILE
-
+   END IF
 
 
 	    UU = UNC1
@@ -907,6 +911,9 @@ Subroutine INPUTS ()
       T = TNC1
       SALT = SNC1
       EL = ELNC1
+      IF(ALLOCATED(HydTAUL_NC1)) THEN
+         HydTAU = HydTAUL_NC1
+      END IF
       D = H + EL
 	  ET = ELNC1   !ET is used by vertvl.F
       DT = H + ET
@@ -936,14 +943,23 @@ Subroutine INPUTS ()
      !
          If (MSR) WRITE (*,*) TRIM (NCFILE)
      !
-         Call NCD_READ_OPEN (NCFILE, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
-        & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2, NTRECNC)
+        IF(ALLOCATED(HydTAUL_NC2)) THEN
+               Call NCD_READ_OPEN (NCFILE, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
+            & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2, NTRECNC, HydTAUL_NC2)
+        ELSE
+               Call NCD_READ_OPEN (NCFILE, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
+            & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2, NTRECNC)
+        END IF
      !
       Else
      !
-         Call NCD_READ (NCFILE, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
-        & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2, NTRECNC)
-     !
+         IF(ALLOCATED(HydTAUL_NC2)) THEN
+               Call NCD_READ (NCFILE, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
+            & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2, NTRECNC, HydTAUL_NC2)
+         ELSE
+               Call NCD_READ (NCFILE, UNC2, VNC2, WTSNC2, UARD_OBCNNC2, &
+            & XFLUX_OBCNC2, DTFANC2, KHNC2, ELNC2, TNC2, SNC2, NTRECNC)
+         END IF
       End If
   !
   !***** Suspension feeders

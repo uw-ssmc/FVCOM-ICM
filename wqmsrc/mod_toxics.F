@@ -53,15 +53,22 @@ MODULE TXC_KNT
                     & TXCF_INC,TXCF_PNT,TXCF_OBC, TXCF_INC_SD,PTC_SD, PTC_WC,SED_DEN, & 
                     & DFFCOEFS12, BRLVEL,MolWghtCng,HNRCFF,TxcSdmInitType,TxcSdmUnfm, TxcAccSZ,TxcAccLZ, &
                     & PCBTxcOn,MTLTxcOn,NumTxcOutVar,TxcHotWC,TxcHotstart,TxcHotSD1,TxcHotSD2, PCBOutVrb, &
-                    & VDiffCoff, KDecay,ExcLossSZ,ExcLossLZ,PcbCon_AlgW1,PcbCon_AlgW2
+                    & VDiffCoff, KDecay,ExcLossSZ,ExcLossLZ,PcbCon_AlgW1,PcbCon_AlgW2,InitDstrSPM, &
+                    & DstrSdmHT,DstrSdmStress,DstrSdmErsn,DstrSdmDen,SPM,SDM_KNT,SPMConcen,SdmHTValue, &
+                    & SdmStress,SdmErsn,SdmDen,SdmPorosity,SdmHT,SdmCrtStress,SdmErsnCoff,SdmDensity, &
+                    & SPMInit_File,SdmTH_File,SdmStrss_File,SdmErsnCff_File,SdmDen_File,MW_M0,Sol_M0,Vtl_M0, &
+                    & Kh_M0,Cn_M0,Oxy_M0,YdOx_M0,MW_M1,KpAgl_M1,KpSPM_M1,KpPOC_M1,KpDOC_M1,Kd_M1,KdDOC_M1, &
+                    & YdKD_M1,KdML_M1,KdMLDOC_M1,YdKDLM_M1,MW_M2,KpAgl_M2,KpSPM_M2,KpPOC_M2,KpDOC_M2,Kd_M2,KdDOC_M2, &
+                    & YdKD_M2,KdML_M2,KdMLDOC_M2,YdKDLM_M2,Vtl_M2,Kh_M2,Cn_M2,I0,WSPM,SdmDryDen,JDAY
 
   USE MOD_CONTROL, ONLY: SERIAL, MSR, PAR
   USE MOD_PAR, Only: NGID, NHN, HN_LST, NLID
   USE MOD_TYPES, Only: BC
   USE MOD_BCMAP, ONLY : NUT_TM, IOBCN, I_OBC_N, WQOBC, I_OBC_GL, IOBCN_GL
   USE MOD_BCS, ONLY : TXPNT_ID, TX_TM, TXQDIST, TXQDIS, TXCQDIS
-  USE MOD_HYDROVARS, ONLY : D
+  USE MOD_HYDROVARS, ONLY : D,HydTAU
   USE MOD_SED, ONLY : HSED, HSED1
+  Use MOD_OWQ, Only: IAVG
   ! HSED = Thickness of the sediment layer 2 (m)
   ! HSED1 = Thickness of the sediment layer 1 (m)
  
@@ -100,10 +107,13 @@ IMPLICIT NONE
 ! KP_DOC_S - Partition coefficient of DOC for sediment
 ! PRST1 - porosity of layer 1
 ! PRST2 - Porosity of layer 2
- INTEGER :: TXCST, I, K, JCON, JJ, JT, JK, J, CNT, NJ, NOCHN_IDS, NumCng
+ INTEGER :: TXCST, I, K, JCON, JJ, JT, JK, J, CNT, NJ, NOCHN_IDS, NumCng, end_file
  CHARACTER(LEN = 1024) :: FLAG_SD_INI, FLAG_WIND
  INTEGER, ALLOCATABLE, DIMENSION(:) :: TEMP, TEMP2, TEMP3, CHN_IDS
  REAL(SP) :: WNSSI, WNPOC, WINDVEL
+ REAL(SP), ALLOCATABLE, DIMENSION(:,:) :: TEMPBTC
+ REAL(SP), ALLOCATABLE, DIMENSION(:) :: TEMPBTC1
+ INTEGER :: FLunt_spm,FLunt_sdmHT,FLunt_sdmStrss,FLunt_sdmErsn,FLunt_sdmDen
 
  CONTAINS
 
@@ -324,8 +334,168 @@ SUBROUTINE TXC_ALLOC
             ALLOCATE(PCBInOC(0:MTLOC,KBM1,NTXVB))
             PCBInOC = 0.0
           END IF
+
+
 END SUBROUTINE
 !--------------------------------------------------------------------------------------
+
+
+
+!-------------------------------------------------------------------------------------
+SUBROUTINE SdmInputData
+
+IMPLICIT NONE
+
+!------------------------------- initialization of tracer in sediment layer ----------------------------
+IF(SDM_KNT == .TRUE.) THEN
+  IF(InitDstrSPM) THEN
+    OPEN(NEWUNIT=FLunt_spm, FILE = TRIM(SPMInit_File), ACTION = 'READ')
+    READ(FLunt_spm,*, IOSTAT = end_file)
+    IF(end_file < 0) THEN
+          WRITE (*,*) "Error occured - No file for initial conditions for toxics in sediments"
+          STOP
+    END IF
+    ALLOCATE(TEMPBTC(MGL,KBM1))
+    DO I=1, MGL
+        DO j=1, KBM1
+          READ(FLunt_spm,*) TEMPBTC(I,j)
+        END DO
+    END DO
+
+    CLOSE(FLunt_spm)
+    If (SERIAL) THEN
+      SPM = TEMPBTC
+    END IF
+# if defined(MULTIPROCESSOR)
+      IF (PAR) THEN
+            DO I = 1, MLOC
+              SPM(I,:) = TEMPBTC(NGID(I),:)
+            END DO
+            DO I = 1, NHN
+              SPM(I+MLOC,:) = TEMPBTC(HN_LST(I),:)
+            END DO
+      END IF
+# endif
+      DEALLOCATE(TEMPBTC)
+  ELSE
+    SPM(:,:) = SPMConcen   ! initial uniform SPM concentration
+  END IF
+
+!----------------------------------------------------------------------------------------------------------
+  IF(DstrSdmHT) THEN
+    OPEN(NEWUNIT=FLunt_sdmHT, FILE = TRIM(SdmTH_File), ACTION = 'READ')
+    READ(FLunt_sdmHT,*, IOSTAT = end_file)
+    IF(end_file < 0) THEN
+          WRITE (*,*) "Error occured - No file for initial conditions for sediment thickness"
+          STOP
+    END IF
+    ALLOCATE(TEMPBTC1(MGL))
+    DO I=1, MGL
+      READ(FLunt_sdmHT,*) TEMPBTC1(I)
+    END DO
+    CLOSE(FLunt_sdmHT)
+# if defined(MULTIPROCESSOR)
+      IF (PAR) THEN
+            DO I = 1, MLOC
+              SdmHT(I) = TEMPBTC1(NGID(I))
+            END DO
+            DO I = 1, NHN
+              SdmHT(I+MLOC) = TEMPBTC1(HN_LST(I))
+            END DO
+      END IF
+# endif
+   DEALLOCATE(TEMPBTC1)
+  ELSE
+    SdmHT(:) = SdmHTValue
+  END IF
+
+!--------------------------------------------------------------------------------------------------------
+IF(DstrSdmStress) THEN
+  OPEN(NEWUNIT=FLunt_sdmStrss, FILE = TRIM(SdmStrss_File), ACTION = 'READ')
+  READ(FLunt_sdmStrss,*, IOSTAT = end_file)
+   IF(end_file < 0) THEN
+   	    WRITE (*,*) "Error occured - No file for initial conditions for sediment thickness"
+   	    STOP
+   END IF
+   ALLOCATE(TEMPBTC1(MGL))
+   DO I=1, MGL
+     READ(FLunt_sdmStrss,*) TEMPBTC1(I)
+   END DO
+  CLOSE(FLunt_sdmStrss)
+
+# if defined(MULTIPROCESSOR)
+    IF (PAR) THEN
+          DO I = 1, MLOC
+            SdmCrtStress(I) = TEMPBTC1(NGID(I))
+          END DO
+          DO I = 1, NHN
+            SdmCrtStress(I+MLOC) = TEMPBTC1(HN_LST(I))
+          END DO
+     END IF
+# endif
+ DEALLOCATE(TEMPBTC1)
+ELSE
+  SdmCrtStress(:) = SdmStress
+END IF
+
+!---------------------------------------------------------------------------------------------------------
+IF(DstrSdmErsn) THEN
+  OPEN(NEWUNIT=FLunt_sdmErsn, FILE = TRIM(SdmErsnCff_File), ACTION = 'READ')
+  READ(FLunt_sdmErsn,*, IOSTAT = end_file)
+   IF(end_file < 0) THEN
+   	    WRITE (*,*) "Error occured - No file for initial conditions for sediment erosion coefficient"
+   	    STOP
+   END IF
+   ALLOCATE(TEMPBTC1(MGL))
+   DO I=1, MGL
+     READ(FLunt_sdmErsn,*) TEMPBTC1(I)
+   END DO
+  CLOSE(FLunt_sdmErsn)
+# if defined(MULTIPROCESSOR)
+    IF (PAR) THEN
+          DO I = 1, MLOC
+            SdmErsnCoff(I) = TEMPBTC1(NGID(I))
+          END DO
+          DO I = 1, NHN
+            SdmErsnCoff(I+MLOC) = TEMPBTC1(HN_LST(I))
+          END DO
+     END IF
+# endif
+ DEALLOCATE(TEMPBTC1)
+ELSE
+  SdmErsnCoff(:) = SdmErsn
+END IF
+!---------------------------------------------------------------------------------------------------------
+IF(DstrSdmDen) THEN
+  OPEN(NEWUNIT=FLunt_sdmDen, FILE = TRIM(SdmDen_File), ACTION = 'READ')
+  READ(FLunt_sdmDen,*, IOSTAT = end_file)
+   IF(end_file < 0) THEN
+   	    WRITE (*,*) "Error occured - No file for initial conditions for sediment thickness"
+   	    STOP
+   END IF
+   ALLOCATE(TEMPBTC1(MGL))
+   DO I=1, MGL
+     READ(FLunt_sdmDen,*) TEMPBTC1(I)
+   END DO
+  CLOSE(FLunt_sdmDen)
+# if defined(MULTIPROCESSOR)
+    IF (PAR) THEN
+          DO I = 1, MLOC
+            SdmDensity(I) = TEMPBTC1(NGID(I))
+          END DO
+          DO I = 1, NHN
+            SdmDensity(I+MLOC) = TEMPBTC1(HN_LST(I))
+          END DO
+     END IF
+# endif
+ DEALLOCATE(TEMPBTC1)
+ELSE
+  SdmDensity(:) = SdmDen
+END IF
+END IF
+
+END SUBROUTINE
+!-------------------------------------------------------------------------------------
 
 
 
@@ -340,7 +510,8 @@ SUBROUTINE READ_TXC_DATA()
  REAL(SP), ALLOCATABLE, DIMENSION(:,:) :: TEMPTXC1,TEMPTXC2,TEMPTXC 
  CHARACTER(LEN = 64) :: FLGTXC_OUTPUT
  REAL (SP) :: TTIME, TXC_INIT_SD, UNIT_SCALE, UNIT_SCALE_SD, UNIT_SCL_LDN
- INTEGER :: NumLine
+ INTEGER :: NumLine,FLTxcSD_Init,FLTxcHotSD1,FLTxcHotSD2,FLTxcInc,FLTxcHotWC
+ INTEGER :: FLTxcBioAccSZ,FLTxcBioAccLZ,FLTxcPnt
 
 #if defined (MULTIPROCESSOR)
   INCLUDE "mpif.h"
@@ -350,21 +521,45 @@ UNIT_SCALE = 1E-06      ! ng/L to g/m^3 unit conversion , data is available in n
 UNIT_SCALE_SD = 1E-09   ! ng/g to g/m^3 unit conversion, g/m^3 = ng/g *rho(g/m^3)*UNIT_SCALE_SD
 UNIT_SCL_LDN = 1E-09    ! ng/m3   to g/m3 for loading data
 
- KP_SSI_W = 0.0
- KP_SSI_S1 = PTC_SD
- KP_SSI_S2 = PTC_SD
- KP_SSI_W = 0.0 
- KP_SSI_S1 = 0.0 
- KP_SSI_S2 = 0.0
- KP_BOC1_W = PTC_WC
- KP_BOC2_W = PTC_WC
- KP_DOC_W = PTC_WC*0.01
- KP_POC_W = PTC_WC
- KP_ZOO_W = PTC_WC
- KP_POC_S1 = PTC_SD
- KP_DOC_S1 = PTC_SD
- KP_POC_S2 = PTC_SD
- KP_DOC_S2 = PTC_SD
+IF(PCBTxcOn) THEN
+  KP_SSI_W = 0.0
+  KP_SSI_S1 = PTC_SD
+  KP_SSI_S2 = PTC_SD
+  KP_SSI_S1 = 0.0
+  KP_SSI_S2 = 0.0
+  KP_BOC1_W = PTC_WC
+  KP_BOC2_W = PTC_WC
+  KP_DOC_W = PTC_WC*0.01
+  KP_POC_W = PTC_WC
+  KP_ZOO_W = PTC_WC
+  KP_POC_S1 = PTC_SD
+  KP_DOC_S1 = PTC_SD
+  KP_POC_S2 = PTC_SD
+  KP_DOC_S2 = PTC_SD
+END IF
+
+IF(MTLTxcOn) THEN
+    !---------------- this is only designed for Hg as the metal toxics -----------------------------
+      KP_SSI_W(:,:,2) = KpSPM_M1*1e-6
+      KP_SSI_S1(:,2) = KpSPM_M1*1e-6
+      KP_BOC1_W(:,:,2) = KpAgl_M1*1e-6
+      KP_BOC2_W(:,:,2) = KpAgl_M1*1e-6
+      KP_DOC_W(:,:,2) = KpDOC_M1*1e-6
+      KP_POC_W(:,:,2) = KpPOC_M1*1e-6
+      KP_POC_S1(:,2) = KpPOC_M1*1e-6
+      KP_DOC_S1(:,2) = KpDOC_M1*1e-6
+    !--------------------------------------------------------------------------------------------
+      KP_SSI_W(:,:,3) = KpSPM_M2*1e-6
+      KP_SSI_S1(:,3) = KpSPM_M2*1e-6
+      KP_BOC1_W(:,:,3) = KpAgl_M2*1e-6
+      KP_BOC2_W(:,:,3) = KpAgl_M2*1e-6
+      KP_DOC_W(:,:,3) = KpDOC_M2*1e-6
+      KP_POC_W(:,:,3) = KpPOC_M2*1e-6
+      KP_POC_S1(:,3) = KpPOC_M2*1e-6
+      KP_DOC_S1(:,3) = KpDOC_M2*1e-6
+END IF
+
+
  IF(BioAcc) THEN 
     KupSZ = KuptkSZ
     KupLZ = KuptkLZ
@@ -376,8 +571,8 @@ IF(TxcHotstart == .FALSE.) THEN
     CONPCB_S1 = TxcSdmUnfm
     CONPCB_S2 = TxcSdmUnfm
   ELSE
-    OPEN(UNIT = 211, FILE = TRIM(TXCF_INC_SD), ACTION = 'READ')
-    READ(211,*, IOSTAT = end_file)
+    OPEN(NEWUNIT=FLTxcSD_Init, FILE = TRIM(TXCF_INC_SD), ACTION = 'READ')
+    READ(FLTxcSD_Init,*, IOSTAT = end_file)
     IF(end_file < 0) THEN
           WRITE (*,*) "Error occured - No file for initial conditions for toxics in sediments"
           STOP
@@ -386,41 +581,53 @@ IF(TxcHotstart == .FALSE.) THEN
     ALLOCATE(TEMPTXC2(MGL,NTXVB))
 
     DO I=1, MGL
-      READ(211,*) (TEMPTXC1(I,j), j=1,NTXVB)
+      READ(FLTxcSD_Init,*) (TEMPTXC1(I,j), j=1,NTXVB)
     END DO
     !TEMPTXC = TEMPTXC*UNIT_SCALE
-    TEMPTXC1 = TEMPTXC1*UNIT_SCALE_SD*SED_DEN
-    TEMPTXC2 = TEMPTXC1
-    CLOSE(211)
+    IF(PCBTxcOn) THEN
+      TEMPTXC1 = TEMPTXC1*UNIT_SCALE_SD*SED_DEN
+      TEMPTXC2 = TEMPTXC1
+    END IF
+
+    IF(MTLTxcOn) THEN
+      !DO I=1,MGL
+          TEMPTXC1 = TEMPTXC1*UNIT_SCALE_SD*1765.0*1E3
+          !TEMPTXC1 = TEMPTXC1
+      !END DO
+    END IF
+
+
+    CLOSE(FLTxcSD_Init)
   END IF
 
 ELSE
     ALLOCATE(TEMPTXC1(MGL,NTXVB))
     ALLOCATE(TEMPTXC2(MGL,NTXVB))
 
-    OPEN(UNIT = 208, FILE = TRIM(TxcHotSD1), ACTION = 'READ')
-      READ(208,*, IOSTAT = end_file)
+    OPEN(NEWUNIT= FLTxcHotSD1, FILE = TRIM(TxcHotSD1), ACTION = 'READ')
+      READ(FLTxcHotSD1,*, IOSTAT = end_file)
       IF(end_file < 0) THEN
             WRITE (*,*) "Error occured - No file named inputs/Txc_HotstrSD1.dat"
             STOP
       END IF
       DO I=1, MGL
-        READ(208,*) (TEMPTXC1(I,j), j=1,NTXVB)
+        READ(FLTxcHotSD1,*) (TEMPTXC1(I,j), j=1,NTXVB)
       END DO
-    CLOSE(208)
+    CLOSE(FLTxcHotSD1)
 
-    OPEN(UNIT = 207, FILE = TRIM(TxcHotSD2), ACTION = 'READ')
-      READ(207,*, IOSTAT = end_file)
+    OPEN(NEWUNIT = FLTxcHotSD2, FILE = TRIM(TxcHotSD2), ACTION = 'READ')
+      READ(FLTxcHotSD2,*, IOSTAT = end_file)
       IF(end_file < 0) THEN
             WRITE (*,*) "Error occured - No file named inputs/Txc_HotstrSD1.dat"
             STOP
       END IF
       DO I=1, MGL
-        READ(207,*) (TEMPTXC2(I,j), j=1,NTXVB)
+        READ(FLTxcHotSD2,*) (TEMPTXC2(I,j), j=1,NTXVB)
       END DO
-    CLOSE(207)
+    CLOSE(FLTxcHotSD2)
 
 END IF
+
 
 IF(TRIM(TxcSdmInitType) /= 'UNIFORM') THEN
     If (SERIAL) THEN
@@ -444,13 +651,14 @@ IF(TRIM(TxcSdmInitType) /= 'UNIFORM') THEN
     DEALLOCATE(TEMPTXC2)
 END IF
 
+
 !----------------------------------------------initializtion of toxic concen in water column -------------------
 TXCST = NCP - NTXVB - NBTCR + 1
 ALLOCATE (RTMPX(0:MGL, KBM1, TXCST:NCP-NBTCR))         ! NTXVB - toxics related variables for water column
 
 IF(TxcHotstart == .FALSE.) THEN
-        OPEN(UNIT = 212, FILE = TRIM(TXCF_INC), ACTION = 'READ')
-        READ(212,*, IOSTAT = end_file)
+        OPEN(NEWUNIT = FLTxcInc, FILE = TRIM(TXCF_INC), ACTION = 'READ')
+        READ(FLTxcInc,*, IOSTAT = end_file)
         !WRITE(*,*)TRIM(TXCF_INC)
         !STOP
         IF(end_file < 0) THEN
@@ -461,14 +669,16 @@ IF(TxcHotstart == .FALSE.) THEN
         RTMPX = 0.0
         DO I = 1, MGL
                 DO K = 1, KBM1
-                    READ (212,*) (RTMPX(I, K, JCON), JCON=TXCST, NCP-NBTCR)
+                    READ (FLTxcInc,*) (RTMPX(I, K, JCON), JCON=TXCST, NCP-NBTCR)
                 END DO
         END DO
-        CLOSE(212)
-        RTMPX = RTMPX*UNIT_SCALE
+        CLOSE(FLTxcInc)
+        IF(PCBTxcOn) THEN
+          RTMPX = RTMPX*UNIT_SCALE
+        END IF
 ELSE 
-        OPEN(UNIT = 212, FILE = TRIM(TxcHotWC), ACTION = 'READ')
-        READ(212,*, IOSTAT = end_file)
+        OPEN(NEWUNIT = FLTxcHotWC, FILE = TRIM(TxcHotWC), ACTION = 'READ')
+        READ(FLTxcHotWC,*, IOSTAT = end_file)
         IF(end_file < 0) THEN
             WRITE (*,*) "Error occured - No file named inputs/Txc_HotstrWC.dat"
             STOP
@@ -476,10 +686,10 @@ ELSE
         RTMPX = 0.0
         DO I = 1, MGL
           DO K = 1, KBM1
-            READ (212,*) (RTMPX(I, K, JCON), JCON=TXCST, NCP-NBTCR)
+            READ (FLTxcHotWC,*) (RTMPX(I, K, JCON), JCON=TXCST, NCP-NBTCR)
           END DO
         END DO
-        CLOSE(212)
+        CLOSE(FLTxcHotWC)
 END IF
 
 If (SERIAL) C1(:,:,TXCST:NCP-NBTCR) = RTMPX
@@ -507,8 +717,8 @@ DEALLOCATE(RTMPX)
 !--------------------------------------------initialization of toxics accumulation in species --------------------------- 
 IF(BioAcc == .TRUE.) THEN
         ALLOCATE (RTMPX(0:MGL, KBM1, NTXVB))         ! NTXVB - toxics related variables for water column
-        OPEN(UNIT = 300, FILE = TRIM(TxcAccSZ), ACTION = 'READ')
-        READ(300,*, IOSTAT = end_file)
+        OPEN(NEWUNIT = FLTxcBioAccSZ, FILE = TRIM(TxcAccSZ), ACTION = 'READ')
+        READ(FLTxcBioAccSZ,*, IOSTAT = end_file)
         IF(end_file < 0) THEN
             WRITE (*,*) "Error occured - No file named :",TRIM(TxcAccSZ)
             STOP
@@ -516,10 +726,10 @@ IF(BioAcc == .TRUE.) THEN
         RTMPX = 0.0
         DO I = 1, MGL
           DO K = 1, KBM1
-            READ (300,*) (RTMPX(I, K, JCON), JCON=1, NTXVB)
+            READ (FLTxcBioAccSZ,*) (RTMPX(I, K, JCON), JCON=1, NTXVB)
           END DO
         END DO
-        CLOSE(300)
+        CLOSE(FLTxcBioAccSZ)
 
         If (SERIAL) PcbConWSZ = RTMPX
 #  if defined (MULTIPROCESSOR)
@@ -539,8 +749,8 @@ IF(BioAcc == .TRUE.) THEN
          END IF
 #  endif
 
-        OPEN(UNIT = 301, FILE = TRIM(TxcAccLZ), ACTION = 'READ')
-        READ(301,*, IOSTAT = end_file)
+        OPEN(NEWUNIT = FLTxcBioAccLZ, FILE = TRIM(TxcAccLZ), ACTION = 'READ')
+        READ(FLTxcBioAccLZ,*, IOSTAT = end_file)
         IF(end_file < 0) THEN
             WRITE (*,*) "Error occured - No file named :",TRIM(TxcAccLZ)
             STOP
@@ -548,10 +758,10 @@ IF(BioAcc == .TRUE.) THEN
         RTMPX = 0.0
         DO I = 1, MGL
           DO K = 1, KBM1
-            READ (301,*) (RTMPX(I, K, JCON), JCON=1, NTXVB)
+            READ (FLTxcBioAccLZ,*) (RTMPX(I, K, JCON), JCON=1, NTXVB)
           END DO
         END DO
-        CLOSE(301)
+        CLOSE(FLTxcBioAccLZ)
 
         If (SERIAL) PcbConWLZ = RTMPX
 #  if defined (MULTIPROCESSOR)
@@ -616,15 +826,16 @@ END IF
 ! CLOSE(213)
 
 !-------------------------------------------------------------------------------------------
-OPEN(UNIT = 215, FILE = TRIM(TXCF_PNT), ACTION = 'READ')
-READ(215,*)
-READ(215,*)NBTX_PNT_GL   ! no. of global nodes for toxics point sources
+
+OPEN(NEWUNIT = FLTxcPnt, FILE = TRIM(TXCF_PNT), ACTION = 'READ')
+READ(FLTxcPnt,*)
+READ(FLTxcPnt,*)NBTX_PNT_GL   ! no. of global nodes for toxics point sources
 NBTX_PNT = 0
 
 IF (NBTX_PNT_GL > 0) THEN
     ALLOCATE (TEMP(NBTX_PNT_GL), TEMP2(NBTX_PNT_GL), TEMP3(NBTX_PNT_GL))
     DO I = 1, NBTX_PNT_GL  ! reading the global node ids for point sources
-      READ (215,*) TEMP (I)
+      READ (FLTxcPnt,*) TEMP (I)
     END DO
     !------------ Mapping ids for serial computing ------------------------
     IF (SERIAL) THEN
@@ -655,7 +866,7 @@ IF (NBTX_PNT_GL > 0) THEN
 !---------------- Read the flow distribution for each node --------------------------
  ALLOCATE (RTEMP(NBTX_PNT_GL, KBM1))
 DO I = 1, NBTX_PNT_GL
-   READ (215,*) J, (RTEMP(I, K), K=1, KBM1)
+   READ (FLTxcPnt,*) J, (RTEMP(I, K), K=1, KBM1)
 END DO
 ALLOCATE (TXQDIST(NBTX_PNT, KBM1))
 If (SERIAL) TXQDIST (1:NBTX_PNT, :) = RTEMP (1:NBTX_PNT_GL, :)
@@ -667,7 +878,7 @@ If (SERIAL) TXQDIST (1:NBTX_PNT, :) = RTEMP (1:NBTX_PNT_GL, :)
 #  endif
 !-------------------------------------------------------------------------------------
 !---------------- Reading the Tx concentration data ----------------------------------
-READ(215,*) TXQTIME
+READ(FLTxcPnt,*) TXQTIME
 TX_TM%NTIMES = TXQTIME
 TX_TM%LABEL = "TX-point source"
 ALLOCATE (TX_TM%TIMES(TXQTIME))
@@ -675,16 +886,17 @@ ALLOCATE (RTEMP1(NBTX_PNT_GL, TXCST:NCP-NBTCR, TXQTIME))
 ALLOCATE (RTEMP2(NBTX_PNT_GL, TXQTIME))
 !------------------------------------------------------------------------------------
 DO I = 1, TXQTIME
-   READ (215,*) TTIME
+   READ (FLTxcPnt,*) TTIME
    TX_TM%TIMES (I) = TTIME
-   READ (215,*) (RTEMP2(J, I), J=1, NBTX_PNT_GL)
+   READ (FLTxcPnt,*) (RTEMP2(J, I), J=1, NBTX_PNT_GL)
    DO NJ = TXCST,NCP-NBTCR
-      READ (215,*) (RTEMP1(J, NJ, I), J=1, NBTX_PNT_GL)
+      READ (FLTxcPnt,*) (RTEMP1(J, NJ, I), J=1, NBTX_PNT_GL)
    END DO
 END DO
 
-RTEMP1 = RTEMP1*UNIT_SCL_LDN
-
+IF(PCBTxcOn) THEN
+  RTEMP1 = RTEMP1*UNIT_SCL_LDN
+END IF
 !-------------- Transforming data into local arrays --------------------------------
 ALLOCATE (TXQDIS(NBTX_PNT,TXQTIME))
 ALLOCATE (TXCQDIS(NBTX_PNT, TXCST:NCP-NBTCR, TXQTIME))
@@ -703,8 +915,9 @@ END IF
 #  endif
 
 DEALLOCATE (RTEMP, RTEMP1, RTEMP2)
-CLOSE(215)
 END IF
+CLOSE(FLTxcPnt)
+
 HSED1 = 0.1
 HSED = 0.1
 
@@ -712,9 +925,11 @@ HSED = 0.1
 IF(NumTxcOutVar > 0) THEN 
   TxcOutput = .TRUE.
   ALLOCATE(TxcOutVar(NumTxcOutVar))
-  DO I=1,NumTxcOutVar
-    TxcOutVar(I) = PCBOutVrb(I)
-  END DO 
+  !IF(PCBTxcOn) THEN
+    DO I=1,NumTxcOutVar
+      TxcOutVar(I) = PCBOutVrb(I)
+    END DO
+  !END IF
 ELSE 
   TxcOutput = .FALSE.
 END IF 
@@ -828,57 +1043,99 @@ USE MOD_WQM, ONLY : TTL_MASS
  DO I=1, MLOC
    DO K=1, KBM1
      DO j=1,NTXVB
-     !------------------ For the water column ------------------------------------------
-      ! fracDenominatorWC = 1.0 + KP_SSI_W(I,K,j)*C2(I,K,3) + KP_POC_W(I,K,j)*(C2(I,K,11) + &
-      !                     & C2(I,K,12)) + KP_BOC1_W(I,K,j)*C2(I,K,4) + KP_BOC2_W(I,K,j)*C2(I,K,5) + &
-      !                     & KP_ZOO_W(I,K,j)*(C2(I,K,7) + C2(I,K,8)) + KP_DOC_W(I,K,j)*(C2(I,K,9) + C2(I,K,10))
-
-      fracDenominatorWC = 1.0 +  KP_POC_W(I,K,j)*(C2(I,K,11) + &
-                          & C2(I,K,12)) + KP_BOC1_W(I,K,j)*C2(I,K,4) + KP_BOC2_W(I,K,j)*C2(I,K,5) + &
-                          & KP_DOC_W(I,K,j)*(C2(I,K,9) + C2(I,K,10))   ! No zooplankton
-
-      !fracDenominatorWC = 1.0 +  KP_POC_W(I,K,j)*(C2(I,K,11) + &
-      !                    & C2(I,K,12)) + KP_BOC1_W(I,K,j)*C2(I,K,4) + KP_BOC2_W(I,K,j)*C2(I,K,5)   ! No DOC
-
       
-      
-      FD_W(I,K,j) = 1.0/fracDenominatorWC    ! dissolved toxicant fraction
-      !FP_SSI_W(I,K,j) = (KP_SSI_W(I,K,j)*C2(I,K,3)) / fracDenominatorWC    ! toxicant fraction in SSI
-      FP_BOC1_W(I,K,j) = (KP_BOC1_W(I,K,j)*C2(I,K,4)) / fracDenominatorWC  ! toxicant fraction in algae 1
-      FP_BOC2_W(I,K,j) = (KP_BOC2_W(I,K,j)*C2(I,K,5)) / fracDenominatorWC  ! toxicant fraction in algae 1
-      !FP_ZOO_W(I,K,j) = (KP_ZOO_W(I,K,j)*(C2(I,K,7) + C2(I,K,8))) / fracDenominatorWC  ! toxicant fraction in zooplankton
-      FP_ZOO_W(I,K,j) = 0.0
-      FP_SSI_W(I,K,j) = 0.0
+      !------------------ For the water column ------------------------------------------
+          ! fracDenominatorWC = 1.0 + KP_SSI_W(I,K,j)*C2(I,K,3) + KP_POC_W(I,K,j)*(C2(I,K,11) + &
+          !                     & C2(I,K,12)) + KP_BOC1_W(I,K,j)*C2(I,K,4) + KP_BOC2_W(I,K,j)*C2(I,K,5) + &
+          !                     & KP_ZOO_W(I,K,j)*(C2(I,K,7) + C2(I,K,8)) + KP_DOC_W(I,K,j)*(C2(I,K,9) + C2(I,K,10))
 
-      FP_POC_W(I,K,j) = (KP_POC_W(I,K,j)*(C2(I,K,11) + C2(I,K,12))) / fracDenominatorWC ! toxicant fraction in POC
-      FP_DOC_W(I,K,j) = (KP_DOC_W(I,K,j)*(C2(I,K,9) + C2(I,K,10))) / fracDenominatorWC  ! toxicant fraction in DOC
-      !FP_DOC_W(I,K,j) = 0.0
+           fracDenominatorWC = 1.0 +  KP_POC_W(I,K,j)*(C2(I,K,11) + C2(I,K,12)) + KP_SSI_W(I,K,j)*C2(I,K,3) + &
+                               & KP_BOC1_W(I,K,j)*C2(I,K,4) + KP_BOC2_W(I,K,j)*C2(I,K,5) + &
+                               & KP_DOC_W(I,K,j)*(C2(I,K,9) + C2(I,K,10))                ! No zooplankton
 
+          !fracDenominatorWC = 1.0 + KP_SSI_W(I,K,j)*C2(I,K,3)
 
+          !fracDenominatorWC = 1.0 +  KP_POC_W(I,K,j)*(C2(I,K,11) + &
+          !                    & C2(I,K,12)) + KP_BOC1_W(I,K,j)*C2(I,K,4) + KP_BOC2_W(I,K,j)*C2(I,K,5)   ! No DOC
 
+      IF(PCBTxcOn) THEN
+          FD_W(I,K,j) = 1.0/fracDenominatorWC    ! dissolved toxicant fraction
+          !FP_SSI_W(I,K,j) = (KP_SSI_W(I,K,j)*C2(I,K,3)) / fracDenominatorWC    ! toxicant fraction in SSI
+          FP_BOC1_W(I,K,j) = (KP_BOC1_W(I,K,j)*C2(I,K,4)) / fracDenominatorWC  ! toxicant fraction in algae 1
+          FP_BOC2_W(I,K,j) = (KP_BOC2_W(I,K,j)*C2(I,K,5)) / fracDenominatorWC  ! toxicant fraction in algae 1
+          !FP_ZOO_W(I,K,j) = (KP_ZOO_W(I,K,j)*(C2(I,K,7) + C2(I,K,8))) / fracDenominatorWC  ! toxicant fraction in zooplankton
+          FP_ZOO_W(I,K,j) = 0.0
+          FP_SSI_W(I,K,j) = 0.0
+
+          FP_POC_W(I,K,j) = (KP_POC_W(I,K,j)*(C2(I,K,11) + C2(I,K,12))) / fracDenominatorWC ! toxicant fraction in POC
+          FP_DOC_W(I,K,j) = (KP_DOC_W(I,K,j)*(C2(I,K,9) + C2(I,K,10))) / fracDenominatorWC  ! toxicant fraction in DOC
+          !FP_DOC_W(I,K,j) = 0.0
+      END IF
+
+      IF(MTLTxcOn) THEN
+        !----------------- kinetics are implemented for Hg ---------------------------------------------
+        IF(j == 1) THEN
+            FD_W(I,K,j) = 1.0  ! for elemental mercury (Hgo)
+            FP_SSI_W(I,K,j) = 0.0
+            FP_BOC1_W(I,K,j) = 0.0
+            FP_BOC2_W(I,K,j) = 0.0
+            FP_POC_W(I,K,j) = 0.0
+            FP_DOC_W(I,K,j) = 0.0
+
+        ELSE               ! for MeHg and HgII which go through partition
+            FD_W(I,K,j) = 1.0/fracDenominatorWC    ! dissolved toxicant fraction
+            FP_SSI_W(I,K,j) = (KP_SSI_W(I,K,j)*C2(I,K,3)) / fracDenominatorWC    ! toxicant fraction in SSI
+            FP_BOC1_W(I,K,j) = (KP_BOC1_W(I,K,j)*C2(I,K,4)) / fracDenominatorWC  ! toxicant fraction in algae 1
+            FP_BOC2_W(I,K,j) = (KP_BOC2_W(I,K,j)*C2(I,K,5)) / fracDenominatorWC  ! toxicant fraction in algae 1
+
+            FP_POC_W(I,K,j) = (KP_POC_W(I,K,j)*(C2(I,K,11) + C2(I,K,12))) / fracDenominatorWC ! toxicant fraction in POC
+            FP_DOC_W(I,K,j) = (KP_DOC_W(I,K,j)*(C2(I,K,9) + C2(I,K,10))) / fracDenominatorWC  ! toxicant fraction in DOC
+        END IF
+      END IF
     END DO
-
    END DO
   !----------------------- For the sediment layer 1----------------------------------------
      DO j=1,NTXVB
-       fracDenominatorSD1 = PSRT1(I) + KP_SSI_S1(I,j)*SSD_MSS(I) + KP_DOC_S1(I,j)*DOCCNS1(I) + &
+
+        IF(PCBTxcOn) THEN
+          fracDenominatorSD1 = PSRT1(I) + KP_SSI_S1(I,j)*SSD_MSS(I) + KP_DOC_S1(I,j)*DOCCNS1(I)  &
                             & + KP_POC_S1(I,j)*POCCNS1(I)
 
-      FD_WS1(I,j) = PSRT1(I)/fracDenominatorSD1      ! dissolved toxicant fraction in sediment layer -1
-      FP_DOC_S1(I,j) = KP_DOC_S1(I,j)*DOCCNS1(I) / fracDenominatorSD1 ! toxicant fraction in DOC sdlyr-1
-      FP_SSI_S1(I,j) = KP_SSI_S1(I,j)*SSD_MSS(I) / fracDenominatorSD1   ! toxicant fraction in SSI sdlyr -1
-      FP_POC_S1(I,j) = KP_POC_S1(I,j)*POCCNS1(I) / fracDenominatorSD1  ! toxicant fraction in POC sdlyr -1
+          FD_WS1(I,j) = PSRT1(I)/fracDenominatorSD1      ! dissolved toxicant fraction in sediment layer -1
+          FP_DOC_S1(I,j) = KP_DOC_S1(I,j)*DOCCNS1(I) / fracDenominatorSD1 ! toxicant fraction in DOC sdlyr-1
+          FP_SSI_S1(I,j) = KP_SSI_S1(I,j)*SSD_MSS(I) / fracDenominatorSD1   ! toxicant fraction in SSI sdlyr -1
+          FP_POC_S1(I,j) = KP_POC_S1(I,j)*POCCNS1(I) / fracDenominatorSD1  ! toxicant fraction in POC sdlyr -1
 
- !----------------------- For the sediment layer 2 ----------------------------------------
+    !----------------------- For the sediment layer 2 ----------------------------------------
 
-       fracDenominatorSD2 = PSRT2(I) + KP_SSI_S2(I,j)*SSD_MSS(I) + KP_DOC_S2(I,j)*DOCCNS2(I) + &
-                            & + KP_POC_S2(I,j)*POCCNS2(I)
-      FD_WS2(I,j) = PSRT2(I) / fracDenominatorSD2
-      FP_DOC_S2(I,j) = KP_DOC_S2(I,j)*DOCCNS2(I) / fracDenominatorSD2
-      FP_SSI_S2(I,j) = KP_SSI_S2(I,j)*SSD_MSS(I) / fracDenominatorSD2
-      FP_POC_S2(I,j) = KP_POC_S2(I,j)*POCCNS2(I) / fracDenominatorSD2
+          fracDenominatorSD2 = PSRT2(I) + KP_SSI_S2(I,j)*SSD_MSS(I) + KP_DOC_S2(I,j)*DOCCNS2(I) + &
+                                & + KP_POC_S2(I,j)*POCCNS2(I)
+          FD_WS2(I,j) = PSRT2(I) / fracDenominatorSD2
+          FP_DOC_S2(I,j) = KP_DOC_S2(I,j)*DOCCNS2(I) / fracDenominatorSD2
+          FP_SSI_S2(I,j) = KP_SSI_S2(I,j)*SSD_MSS(I) / fracDenominatorSD2
+          FP_POC_S2(I,j) = KP_POC_S2(I,j)*POCCNS2(I) / fracDenominatorSD2
+        END IF
+
+      IF(MTLTxcOn) THEN
+          fracDenominatorSD1 = PSRT1(I) + KP_SSI_S1(I,j)*(SdmDryDen(I)*1E3) + KP_DOC_S1(I,j)*DOCCNS1(I) + &
+                            & + KP_POC_S1(I,j)*POCCNS1(I)
+
+          !fracDenominatorSD1 = PSRT1(I) + KP_SSI_S1(I,j)*(SdmDryDen(I)*1E3)
+
+          IF(j == 1) THEN
+            FD_WS1(I,j) = 1.0  ! for elemental mercury (Hgo)
+            FP_SSI_S1(I,j) = 0.0
+          ELSE
+            FD_WS1(I,j) = PSRT1(I)/fracDenominatorSD1      ! dissolved toxicant fraction in sediment layer -1
+            !FP_DOC_S1(I,j) = KP_DOC_S1(I,j)*DOCCNS1(I) / fracDenominatorSD1 ! toxicant fraction in DOC sdlyr-1
+            FP_SSI_S1(I,j) = KP_SSI_S1(I,j)*(SdmDryDen(I)*1E3) / fracDenominatorSD1   ! toxicant fraction in SSI sdlyr -1
+            !FP_POC_S1(I,j) = KP_POC_S1(I,j)*POCCNS1(I) / fracDenominatorSD1  ! toxicant fraction in POC sdlyr -1
+          END IF
+      END IF
     END DO
+
  END DO
+
 
 END SUBROUTINE
 !--------------------------------------------------------------------------------------
@@ -926,47 +1183,93 @@ END SUBROUTINE
 SUBROUTINE PCB_KNT()
   USE MOD_HYDROVARS, ONLY : D,DZ,DZ2D
   USE MOD_WQM, ONLY : WSSHI,WSSNET,WS1,WS2,WS1NET,WS2NET,WSL,WSR, &
-                  & WSLNET,WSRNET
+                  & WSLNET,WSRNET,WSPM,SedFlux,SusFlux,SdmDryDen,SdmHT,SdmBRL
 IMPLICIT NONE
 
   REAL (SP) :: DC_SSI_W, DC_POC_W, DC_ALG1_W, DC_ALG2_W, DC_ZOO_W, DC_DOC_W, DC_VOL_W
-  REAL (SP) :: DCSSI_INS1, DCPOC_INS1, DCAG1_INS1, DCAG2_INS1, DCDecay, DCMixWater
-  REAL (SP) :: DCSSI_INS2, DCPOC_INS2, DCAG1_INS2, DCAG2_INS2,KLO2, DCPOC_OUTS2
+  REAL (SP) :: DCSSI_INS1, DCPOC_INS1, DCAG1_INS1, DCAG2_INS1, DCDecay, DCMixWater,DC_PhdgM2
+  REAL (SP) :: DCSSI_INS2, DCPOC_INS2, DCAG1_INS2, DCAG2_INS2,KLO2, DCPOC_OUTS2,DC_PhdgM1
   REAL (SP) :: DCSSI_OUTS1, DCPOC_OUTS1, DCDOC_OUTS1, GRADC12, DCDOC_DFFS1, DCDOC_DFFS2
-  REAL (SP) :: TOTDC_INS1, TOTDC_INS2, Rg, T_abs, VOLVEL,KRATIO, KLCFF,KGCFF
+  REAL (SP) :: TOTDC_INS1, TOTDC_INS2, Rg, T_abs, VOLVEL,KRATIO, KLCFF,KGCFF,VelSus,BRLVEL_MTL
   REAL (SP), DIMENSION(0:MTLOC,KBM1,NTXVB) :: DMPCB_W
   REAL (SP), DIMENSION(0:MTLOC,NTXVB, 2) :: DMPCB_S
+  INTEGER :: txcID
 
+  txcID = NCP - NTXVB - NBTCR + 1
+  CONPCB_W(:,:,:) = C2(:,:,txcID:NCP)
   DMPCB_S = 0.0
   DMPCB_W = 0.0
+  DFFVS12W = 0.0
 
 !--------------------- Toxic kinetics in top layer of the WC ----------------------------
-KLO2 = 0.728*(WMS**0.5) - 0.317*WMS + 0.0372*(WMS**2.0)          ! Banks-Herrera equation (m/d)
-T_abs = 283.0
-Rg = 8.206E-05
+  Rg = 8.206E-05
+  T_abs = 283.0
+
  DO I=1,MLOC
+    DC_VOL_W = 0.0
+    DC_PhdgM1 = 0.0
+    DC_PhdgM2 = 0.0
+    DCDecay = 0.0
+    IF(MTLTxcOn) THEN
+        KRATIO = Kh_M0/(Rg*T_abs)
+        DC_VOL_W = (Vtl_M0)*(CONPCB_W(I,1,1) - (Cn_M0*1.0e-9)/KRATIO)/ (D(I)*DZ2D(I,1)) / (86400.0*365.0)
+        IF(I0 > 0.0) THEN
+            DC_PhdgM1 = 1.33*(IAVG(I,1)/I0)*(CONPCB_W(I,1,2)*(FD_W(I,1,2)*Kd_M1 + FP_DOC_W(I,1,2)*KdDOC_M1))*YdKD_M1
+            DC_PhdgM2 = 1.33*(IAVG(I,1)/I0)*(CONPCB_W(I,1,3)*(FD_W(I,1,3)*Kd_M2 + FP_DOC_W(I,1,3)*KdDOC_M2))*YdKD_M2
+        END IF
+    END IF
    DO j=1,NTXVB
-     KLCFF = KLO2*((32.0/MolWghtCng(j))**0.25)*365.0      ! m/yr
-     KGCFF = 61320.0*((18/MolWghtCng(j))**0.25)*WMS   ! m/yr
-     KRATIO = KLCFF/KGCFF
-     VOLVEL = KLCFF*(HNRCFF/(HNRCFF + Rg*T_abs*KRATIO))   ! m/yr
-     DC_VOL_W = (VOLVEL*CONPCB_W(I,1,j)*FD_W(I,1,j)) / (D(I)*DZ2D(I,1)) / (86400.0*365.0)
-     IF(DC_VOL_W < 0.0) THEN
-       DC_VOL_W = 0.0          ! Volatilization model assumes negligible PCB concen in atmosphere
+     IF(PCBTxcOn) THEN
+          KLO2 = 0.728*(WMS**0.5) - 0.317*WMS + 0.0372*(WMS**2.0)          ! Banks-Herrera equation (m/d)
+          T_abs = 283.0
+          Rg = 8.206E-05
+          KLCFF = KLO2*((32.0/MolWghtCng(j))**0.25)*365.0      ! m/yr
+          KGCFF = 61320.0*((18/MolWghtCng(j))**0.25)*WMS   ! m/yr
+          KRATIO = KLCFF/KGCFF
+          VOLVEL = KLCFF*(HNRCFF/(HNRCFF + Rg*T_abs*KRATIO))   ! m/yr
+          DC_VOL_W = (VOLVEL*CONPCB_W(I,1,j)*FD_W(I,1,j)) / (D(I)*DZ2D(I,1)) / (86400.0*365.0)
+          DC_SSI_W = (WSSHI (I,1)*CONPCB_W(I,1,j)*FP_SSI_W(I,1,j)) / (D(I)*DZ2D(I,1)) / 86400.0
+          IF(DC_VOL_W < 0.0) THEN
+            DC_VOL_W = 0.0          ! Volatilization model assumes negligible PCB concen in atmosphere
+          END IF
+          IF(WMS < 0.00001) DC_VOL_W = 0.0
+     ELSE IF(MTLTxcOn) THEN
+          IF(j /= 1) THEN
+            DC_VOL_W = 0.0
+          END IF
      END IF
 
-     IF(WMS < 0.00001) DC_VOL_W = 0.0
-
-     DC_SSI_W = (WSSHI (I,1)*CONPCB_W(I,1,j)*FP_SSI_W(I,1,j)) / (D(I)*DZ2D(I,1)) / 86400.0
+     IF(MTLTxcOn) THEN
+        DC_SSI_W = (WSPM (I,1)*CONPCB_W(I,1,j)*FP_SSI_W(I,1,j)) / (D(I)*DZ2D(I,1))
+     END IF
      DC_POC_W = (WSL (I,1)*CONPCB_W(I,1,j)*FP_POC_W(I,1,j)) / (D(I)*DZ2D(I,1)) / 86400.0
      DC_ALG1_W = (WS1 (I,1)*CONPCB_W(I,1,j)*FP_BOC1_W(I,1,j)) / (D(I)*DZ2D(I,1)) / 86400.0
      DC_ALG2_W = (WS2 (I,1)*CONPCB_W(I,1,j)*FP_BOC2_W(I,1,j)) / (D(I)*DZ2D(I,1)) / 86400.0
-     DCDecay = KDecay*CONPCB_W(I,1,j)/86400.0
+
+     IF(PCBTxcOn) THEN
+        DCDecay = KDecay*CONPCB_W(I,1,j)/86400.0
+     ELSE IF(MTLTxcOn) THEN
+        IF(j == 1) THEN
+          DCDecay = Oxy_M0*CONPCB_W(I,1,j)/86400.0
+        END IF
+     END IF
+
 
      DMPCB_W(I,1,j) = -DC_SSI_W - DC_POC_W - DC_ALG1_W - DC_ALG2_W - DC_VOL_W - DCDecay
+     !DMPCB_W(I,1,j) = -DC_SSI_W
+
+     IF(MTLTxcOn) THEN
+        IF(j == 1) THEN
+            DMPCB_W(I,1,j) = DMPCB_W(I,1,j) + (DC_PhdgM1 + DC_PhdgM2)/86000.0
+        ELSE IF(j == 2) THEN
+            DMPCB_W(I,1,j) = DMPCB_W(I,1,j) - DC_PhdgM1/86000.0
+        ELSE
+            DMPCB_W(I,1,j) = DMPCB_W(I,1,j) - DC_PhdgM2/86000.0
+        END IF
+     END IF
 
      IF(ISNAN(DMPCB_W(I,1,j))) THEN 
-        WRITE(*,*)'Toxic Concen difference Values goes to NAN at top layer',DC_VOL_W,HNRCFF,VOLVEL,KLCFF,WMS,CONPCB_W(I,1,j),FD_W(I,1,j)
+        WRITE(*,*)'Toxic Concen difference Values goes to NAN at top layer',j,DC_PhdgM1,DC_PhdgM2,I0,FD_W(I,1,2),FP_DOC_W(I,1,2)
         STOP
      END IF
 
@@ -974,22 +1277,59 @@ Rg = 8.206E-05
  END DO
 !---------------------------------------------------------------------------------------
 
+
 !---------------------- Toxic kinetics in middle layers of WC ----------------------------
- DO K=2,KBM1
+ DO K=2,KBM1-1
    DO I=1,MLOC
+       DC_PhdgM1 = 0.0
+       DC_PhdgM2 = 0.0
+       DCDecay = 0.0
+      IF(MTLTxcOn) THEN
+          IF(I0 > 0.0) THEN
+            DC_PhdgM1 = 1.33*(IAVG(I,K)/I0)*(CONPCB_W(I,K,2)*(FD_W(I,K,2)*Kd_M1 + FP_DOC_W(I,K,2)*KdDOC_M1))*YdKD_M1
+            DC_PhdgM2 = 1.33*(IAVG(I,K)/I0)*(CONPCB_W(I,K,3)*(FD_W(I,K,3)*Kd_M2 + FP_DOC_W(I,K,3)*KdDOC_M2))*YdKD_M2
+          END IF
+      END IF
+
      DO j=1,NTXVB
        !DELC_W3 = (Vvt*CONPCB_W(I)*FD_W(I)) / (D(I)*DZ2D(I,KBM1)) /86400.0
-       DC_SSI_W = (WSSHI (I,K-1)*CONPCB_W(I,K-1,j)*FP_SSI_W(I,K-1,j) - WSSHI (I,K)*CONPCB_W(I,K,j)*FP_SSI_W(I,K,j)) &
+       IF(PCBTxcOn) THEN
+          DC_SSI_W = (WSSHI (I,K-1)*CONPCB_W(I,K-1,j)*FP_SSI_W(I,K-1,j) - WSSHI (I,K)*CONPCB_W(I,K,j)*FP_SSI_W(I,K,j)) &
                 & / (D(I)*DZ2D(I,K)) /86400.0
+       ELSE IF(MTLTxcOn) THEN
+          DC_SSI_W = (WSPM (I,K-1)*CONPCB_W(I,K-1,j)*FP_SSI_W(I,K-1,j) - WSPM (I,K)*CONPCB_W(I,K,j)*FP_SSI_W(I,K,j)) &
+                & / (D(I)*DZ2D(I,K))
+       END IF
+
        DC_POC_W = (WSL (I,K-1)*CONPCB_W(I,K-1,j)*FP_POC_W(I,K-1,j) - WSL (I,K)*CONPCB_W(I,K,j)*FP_POC_W(I,K,j)) &
                 & / (D(I)*DZ2D(I,K)) /86400.0
        DC_ALG1_W = (WS1 (I,K-1)*CONPCB_W(I,K-1,j)*FP_BOC1_W(I,K-1,j) - WS1 (I,K)*CONPCB_W(I,K,j)*FP_BOC1_W(I,K,j)) &
                 & / (D(I)*DZ2D(I,K)) /86400.0
        DC_ALG2_W = (WS2 (I,K-1)*CONPCB_W(I,K-1,j)*FP_BOC2_W(I,K-1,j) - WS2 (I,K)*CONPCB_W(I,K,j)*FP_BOC2_W(I,K,j)) &
                 & / (D(I)*DZ2D(I,K)) /86400.0
-       DCDecay = KDecay*CONPCB_W(I,K,j) / 86400.0
+
+
+        IF(PCBTxcOn) THEN
+          DCDecay = KDecay*CONPCB_W(I,K,j) / 86400.0
+        ELSE IF(MTLTxcOn) THEN
+          IF(j == 1) THEN
+            DCDecay = Oxy_M0*CONPCB_W(I,K,j)/86400.0
+          END IF
+        END IF
 
        DMPCB_W(I,K,j) = DC_SSI_W + DC_POC_W + DC_ALG1_W + DC_ALG2_W - DCDecay
+       !DMPCB_W(I,K,j) = DC_SSI_W
+
+     IF(MTLTxcOn) THEN
+        IF(j == 1) THEN
+            DMPCB_W(I,K,j) = DMPCB_W(I,K,j) + (DC_PhdgM1 + DC_PhdgM2)/86000.0
+        ELSE IF(j == 2) THEN
+            DMPCB_W(I,K,j) = DMPCB_W(I,K,j) - DC_PhdgM1/86000.0
+        ELSE
+            DMPCB_W(I,K,j) = DMPCB_W(I,K,j) - DC_PhdgM2/86000.0
+        END IF
+     END IF
+
 
       IF(ISNAN(DMPCB_W(I,K,j))) THEN 
         WRITE(*,*)'Toxic Concen difference Values goes to NAN at middle layers'
@@ -1001,96 +1341,309 @@ Rg = 8.206E-05
  END DO
  !-------------------------------------------------------------------------------------
 
+
 !-------------------- Bottom layer contaminant kinetics ---------------------
 ! No Resuspension velocity has been used. Instead Net settling velocity has been used to
 ! comply with existing solid kinetics Model
 !----------------------------------------------------------------------------------------
  DO I=1,MLOC
+      DC_PhdgM1 = 0.0
+      DC_PhdgM2 = 0.0
+      DCDecay = 0.0
+      DCMixWater = 0.0
+      DC_DOC_W = 0.0
+      IF(MTLTxcOn) THEN
+          IF(I0 > 0.0) THEN
+            DC_PhdgM1 = 1.33*(IAVG(I,KBM1)/I0)*(CONPCB_W(I,K,2)*(FD_W(I,K,2)*Kd_M1 + FP_DOC_W(I,K,2)*KdDOC_M1))*YdKD_M1
+            DC_PhdgM2 = 1.33*(IAVG(I,KBM1)/I0)*(CONPCB_W(I,K,3)*(FD_W(I,K,3)*Kd_M2 + FP_DOC_W(I,K,3)*KdDOC_M2))*YdKD_M2
+          END IF
+      END IF
    DO j=1,NTXVB
-      DFFVS12W(I) = (VDiffCoff*PSRT1(I)*(MolWghtCng(j)**(-2.0/3.0)))/365.0   ! Diffusive mixing velocity (Chapra, 1997) (m/d)
-      DC_SSI_W = ((WSSHI (I,KBM1) - WSSNET(I))*CONPCB_W(I,KBM1,j)*FP_SSI_W(I,KBM1,j)) &
+      IF(PCBTxcOn) THEN
+          DFFVS12W(I) = (VDiffCoff*PSRT1(I)*(MolWghtCng(j)**(-2.0/3.0)))/365.0   ! Diffusive mixing velocity (Chapra, 1997) (m/d)
+          DC_SSI_W = ((WSSHI (I,KBM1) - WSSNET(I))*CONPCB_W(I,KBM1,j)*FP_SSI_W(I,KBM1,j)) &
               & / (D(I)*DZ2D(I,KBM1)) / 86400.0   ! similar to resuspension
+      END IF
+
+      IF(MTLTxcOn) THEN
+          VelSus = SusFlux(I)/(SdmDryDen(I)*1E3)
+          DC_SSI_W = (VelSus*CONPCB_S1(I,j)*FP_SSI_S1(I,j)) / D(I)*DZ2D(I,KBM1)   ! resuspension
+
+          DC_SSI_W = DC_SSI_W + (WSPM(I,KBM1-1)*CONPCB_W(I,KBM1-1,j)*FP_SSI_W(I,KBM1-1,j) -  &
+                      & WSPM(I,KBM1)*CONPCB_W(I,KBM1,j)*FP_SSI_W(I,KBM1,j)) / (D(I)*DZ2D(I,KBM1))
+      END IF
+
+
       DC_POC_W = ((WSL (I,KBM1) - WSLNET(I))*CONPCB_W(I,KBM1,j)*FP_POC_W(I,KBM1,j)) &
               & / (D(I)*DZ2D(I,KBM1)) / 86400.0
       DC_ALG1_W = ((WS1 (I,KBM1) - WS1NET(I))*CONPCB_W(I,KBM1,j)*FP_BOC1_W(I,KBM1,j)) &
               & / (D(I)*DZ2D(I,KBM1)) / 86400.0
       DC_ALG2_W = ((WS2 (I,KBM1) - WS2NET(I))*CONPCB_W(I,KBM1,j)*FP_BOC2_W(I,KBM1,j)) &
               & / (D(I)*DZ2D(I,KBM1)) / 86400.0
-      DC_DOC_W = DFFVS12W(I)*(CONPCB_S1(I,j)*FP_DOC_S1(I,j) - CONPCB_W(I,KBM1,j)*FP_DOC_W(I,KBM1,j)) / &
-                  & TXCHT1(I) / 86400.0      ! Diffusive mixing with sediment layer  - DOC
-      DCMixWater = DFFVS12W(I)*(CONPCB_S1(I,j)*FD_WS1(I,j) - CONPCB_W(I,KBM1,j)*FD_W(I,KBM1,j)) / &
-                  & TXCHT1(I) / 86400.0      ! Diffusive mixing with sediment layer  - Water
-      DCDecay = KDecay*CONPCB_W(I,KBM1,j) / 86400.0
-      !DC_DOC_W = 0.0
 
-      DMPCB_W(I,KBM1,j) = DMPCB_W(I,KBM1,j) + DC_SSI_W + DC_POC_W + DC_ALG1_W + DC_ALG2_W &
+      IF(PCBTxcOn) THEN
+          DC_DOC_W = DFFVS12W(I)*(CONPCB_S1(I,j)*FP_DOC_S1(I,j) - CONPCB_W(I,KBM1,j)*FP_DOC_W(I,KBM1,j)) / &
+                      & TXCHT1(I) / 86400.0      ! Diffusive mixing with sediment layer  - DOC
+          DCMixWater = DFFVS12W(I)*(CONPCB_S1(I,j)*FD_WS1(I,j) - CONPCB_W(I,KBM1,j)*FD_W(I,KBM1,j)) / &
+                      & TXCHT1(I) / 86400.0      ! Diffusive mixing with sediment layer  - Water
+          DCDecay = KDecay*CONPCB_W(I,KBM1,j) / 86400.0
+      ELSE IF(MTLTxcOn) THEN
+          IF(j == 1) THEN
+            DCDecay = Oxy_M0*CONPCB_W(I,KBM1,j)/86400.0
+          END IF
+      END IF
+
+
+      DMPCB_W(I,KBM1,j) = DC_SSI_W + DC_POC_W + DC_ALG1_W + DC_ALG2_W &
                           & + DC_DOC_W + DCMixWater - DCDecay
+
+      !DMPCB_W(I,KBM1,j) = DC_SSI_W
+
+     IF(MTLTxcOn) THEN
+        IF(j == 1) THEN
+            DMPCB_W(I,K,j) = DMPCB_W(I,K,j) + (DC_PhdgM1 + DC_PhdgM2)/86000.0
+        ELSE IF(j == 2) THEN
+            DMPCB_W(I,K,j) = DMPCB_W(I,K,j) - DC_PhdgM1/86000.0
+        ELSE
+            DMPCB_W(I,K,j) = DMPCB_W(I,K,j) - DC_PhdgM2/86000.0
+        END IF
+     END IF
+
 
       IF(ISNAN(DMPCB_W(I,KBM1,j))) THEN 
         WRITE(*,*)'Toxic Concen difference Values goes to NAN at the bottom layer'
         STOP
       END IF
-
    END DO
+
  END DO
+
+
+
 !---------------------------------------------------------------------------------------
 !-------------------- contaminant kinetics in sediment layer ---------------------------
 !-------------------- sediment layer -1 ------------------------------------------------
 DO I=1, MLOC
+    TOTDC_INS1 = 0.0
+    DCDOC_OUTS1 = 0.0
+    DCDOC_DFFS1 = 0.0
+    DCMixWater = 0.0
+    DCSSI_INS1 = 0.0
+    DCPOC_INS1 = 0.0
+    DCAG1_INS1 = 0.0
+    DCAG2_INS1 = 0.0
+    DCSSI_OUTS1 = 0.0
+
   DO j=1, NTXVB
-    DCSSI_INS1 = (WSSNET(I)*CONPCB_W(I,KBM1,j)*FP_SSI_W(I,KBM1,j)) / TXCHT1(I) / 86400.0
-    DCPOC_INS1 = (WSLNET(I)*CONPCB_W(I,KBM1,j)*FP_POC_W(I,KBM1,j)) / TXCHT1(I) / 86400.0
-    DCAG1_INS1 = (WS1NET(I)*CONPCB_W(I,KBM1,j)*FP_BOC1_W(I,KBM1,j)) / TXCHT1(I) / 86400.0
-    DCAG2_INS1 = (WS2NET(I)*CONPCB_W(I,KBM1,j)*FP_BOC2_W(I,KBM1,j)) / TXCHT1(I) / 86400.0
-    TOTDC_INS1 = (DCSSI_INS1 + DCPOC_INS1 + DCAG1_INS1 + DCAG2_INS1)*(TXCHT2(I)/(TXCHT1(I)+TXCHT2(I)))
+    IF(PCBTxcOn) THEN
+      DCSSI_INS1 = (WSSNET(I)*CONPCB_W(I,KBM1,j)*FP_SSI_W(I,KBM1,j)) / TXCHT1(I) / 86400.0
+      DCPOC_INS1 = (WSLNET(I)*CONPCB_W(I,KBM1,j)*FP_POC_W(I,KBM1,j)) / TXCHT1(I) / 86400.0
+      DCAG1_INS1 = (WS1NET(I)*CONPCB_W(I,KBM1,j)*FP_BOC1_W(I,KBM1,j)) / TXCHT1(I) / 86400.0
+      DCAG2_INS1 = (WS2NET(I)*CONPCB_W(I,KBM1,j)*FP_BOC2_W(I,KBM1,j)) / TXCHT1(I) / 86400.0
+      TOTDC_INS1 = (DCSSI_INS1 + DCPOC_INS1 + DCAG1_INS1 + DCAG2_INS1)*(TXCHT2(I)/(TXCHT1(I)+TXCHT2(I)))
+    ELSE
 
-    !DCSSI_OUTS1 = WSSI12(I)*CONPCB_S1(I,j)*FP_SSI_S1(I,j) / TXCHT1(I) / 86400.0
-    !DCPOC_OUTS1 = WPOC12(I)*CONPCB_S1(I,j)*FP_POC_S1(I,J) / TXCHT1(I) / 86400.0
-    DCDOC_OUTS1 = DFFVS12W(I)*(CONPCB_S1(I,j)*FP_DOC_S1(I,j) - CONPCB_W(I,KBM1,j)*FP_DOC_W(I,KBM1,j)) / &
-                              & TXCHT1(I) / 86400.0   ! Diffusive mixing with water column
-    DCMixWater = DFFVS12W(I)*(CONPCB_S1(I,j)*FD_WS1(I,j) - CONPCB_W(I,KBM1,j)*FD_W(I,KBM1,j)) / &
-                  & TXCHT1(I) / 86400.0 
-    GRADC12 = (CONPCB_S1(I,j)*FP_DOC_S1(I,j) - CONPCB_S2(I,j)*FP_DOC_S2(I,j))/(0.5*(TXCHT1(I)+TXCHT2(I)))
-    DCDOC_DFFS1 = DFFCOEFS12*GRADC12/TXCHT1(I)    ! Molecular diffusion into sdlyr 2
+      BRLVEL_MTL = SdmBRL(I)/(SdmDryDen(I)*1E3)
+      DCSSI_INS1 = ((SedFlux(I)/SdmDryDen(I)*1E3)*CONPCB_W(I,KBM1,j)*FP_SSI_W(I,KBM1,j))/SdmHT(I)
+      DCSSI_INS1 =  DCSSI_INS1 - (SusFlux(I)/SdmDryDen(I)*1E3)*CONPCB_S1(I,j)*FP_SSI_S1(I,j)/SdmHT(I)
+      DCSSI_OUTS1 = (BRLVEL_MTL*CONPCB_S1(I,j)*FP_SSI_S1(I,j))/SdmHT(I)
 
-    !DCDOC_OUTS1 = 0.0
-    !DCDOC_DFFS1 = 0.0
+      DCPOC_INS1 = (WSLNET(I)*CONPCB_W(I,KBM1,j)*FP_POC_W(I,KBM1,j)) / SdmHT(I) / 86400.0
+      DCAG1_INS1 = (WS1NET(I)*CONPCB_W(I,KBM1,j)*FP_BOC1_W(I,KBM1,j)) / SdmHT(I) / 86400.0
+      DCAG2_INS1 = (WS2NET(I)*CONPCB_W(I,KBM1,j)*FP_BOC2_W(I,KBM1,j)) / SdmHT(I) / 86400.0
+
+      TOTDC_INS1 = (DCSSI_INS1 + DCPOC_INS1 + DCAG1_INS1 + DCAG2_INS1 -  DCSSI_OUTS1)
+    END IF
+
+    IF(PCBTxcOn) THEN
+      !DCSSI_OUTS1 = WSSI12(I)*CONPCB_S1(I,j)*FP_SSI_S1(I,j) / TXCHT1(I) / 86400.0
+      !DCPOC_OUTS1 = WPOC12(I)*CONPCB_S1(I,j)*FP_POC_S1(I,J) / TXCHT1(I) / 86400.0
+      DCDOC_OUTS1 = DFFVS12W(I)*(CONPCB_S1(I,j)*FP_DOC_S1(I,j) - CONPCB_W(I,KBM1,j)*FP_DOC_W(I,KBM1,j)) / &
+                                & TXCHT1(I) / 86400.0   ! Diffusive mixing with water column
+      DCMixWater = DFFVS12W(I)*(CONPCB_S1(I,j)*FD_WS1(I,j) - CONPCB_W(I,KBM1,j)*FD_W(I,KBM1,j)) / &
+                    & TXCHT1(I) / 86400.0
+      GRADC12 = (CONPCB_S1(I,j)*FP_DOC_S1(I,j) - CONPCB_S2(I,j)*FP_DOC_S2(I,j))/(0.5*(TXCHT1(I)+TXCHT2(I)))
+      DCDOC_DFFS1 = DFFCOEFS12*GRADC12/TXCHT1(I)    ! Molecular diffusion into sdlyr 2
+    END IF
 
     DMPCB_S(I,j,1) = TOTDC_INS1 - DCDOC_OUTS1 - DCDOC_DFFS1 - DCMixWater
-
+    !DMPCB_S(I,j,1) = 0.0
 
   END DO
 END DO
 !----------------------------------------------------------------------------------------
+
+
 !----------------------------------sediment layer 2 -------------------------------------
 
-DO I=1, MLOC
-  DO j=1, NTXVB
+IF(PCBTxcOn) THEN
+  DO I=1, MLOC
+    DO j=1, NTXVB
 
-    DCSSI_INS2 = (WSSNET(I)*CONPCB_W(I,KBM1,j)*FP_SSI_W(I,KBM1,j)) / TXCHT2(I) / 86400.0
-    DCPOC_INS2 = (WSLNET(I)*CONPCB_W(I,KBM1,j)*FP_POC_W(I,KBM1,j)) / TXCHT2(I) / 86400.0
-    DCAG1_INS2 = (WS1NET(I)*CONPCB_W(I,KBM1,j)*FP_BOC1_W(I,KBM1,j)) / TXCHT2(I) / 86400.0
-    DCAG2_INS2 = (WS2NET(I)*CONPCB_W(I,KBM1,j)*FP_BOC2_W(I,KBM1,j)) / TXCHT2(I) / 86400.0
-    TOTDC_INS2 = (DCSSI_INS2 + DCPOC_INS2 + DCAG2_INS1 + DCAG2_INS2)*(TXCHT1(I)/(TXCHT1(I)+TXCHT2(I)))
+      DCSSI_INS2 = (WSSNET(I)*CONPCB_W(I,KBM1,j)*FP_SSI_W(I,KBM1,j)) / TXCHT2(I) / 86400.0
+      DCPOC_INS2 = (WSLNET(I)*CONPCB_W(I,KBM1,j)*FP_POC_W(I,KBM1,j)) / TXCHT2(I) / 86400.0
+      DCAG1_INS2 = (WS1NET(I)*CONPCB_W(I,KBM1,j)*FP_BOC1_W(I,KBM1,j)) / TXCHT2(I) / 86400.0
+      DCAG2_INS2 = (WS2NET(I)*CONPCB_W(I,KBM1,j)*FP_BOC2_W(I,KBM1,j)) / TXCHT2(I) / 86400.0
+      TOTDC_INS2 = (DCSSI_INS2 + DCPOC_INS2 + DCAG2_INS1 + DCAG2_INS2)*(TXCHT1(I)/(TXCHT1(I)+TXCHT2(I)))
 
-    !DCSSI_INS2 = WSSI12(I)*CONPCB_S2(I,j)*FP_SSI_S2(I,j) / TXCHT2(I) / 86400.0
-    !DCPOC_INS2 = WPOC12(I)*CONPCB_S2(I,j)*FP_POC_S2(I,J) / TXCHT2(I) / 86400.0
+      !DCSSI_INS2 = WSSI12(I)*CONPCB_S2(I,j)*FP_SSI_S2(I,j) / TXCHT2(I) / 86400.0
+      !DCPOC_INS2 = WPOC12(I)*CONPCB_S2(I,j)*FP_POC_S2(I,J) / TXCHT2(I) / 86400.0
 
-    GRADC12 = (CONPCB_S1(I,j)*FP_DOC_S1(I,j) - CONPCB_S2(I,j)*FP_DOC_S2(I,j))/(0.5*(TXCHT1(I)+TXCHT2(I)))
-    DCDOC_DFFS2 = DFFCOEFS12*GRADC12/TXCHT2(I)
-    DCPOC_OUTS2 = (BRLVEL*CONPCB_S2(I,j)*FP_POC_S2(I,j))/TXCHT2(I)/365.0/86400.0
-    !DCDOC_DFFS2 = 0.0
+      GRADC12 = (CONPCB_S1(I,j)*FP_DOC_S1(I,j) - CONPCB_S2(I,j)*FP_DOC_S2(I,j))/(0.5*(TXCHT1(I)+TXCHT2(I)))
+      DCDOC_DFFS2 = DFFCOEFS12*GRADC12/TXCHT2(I)
+      DCPOC_OUTS2 = (BRLVEL*CONPCB_S2(I,j)*FP_POC_S2(I,j))/TXCHT2(I)/365.0/86400.0
+      !DCDOC_DFFS2 = 0.0
 
-    DMPCB_S(I,j,2) = TOTDC_INS2 + DCDOC_DFFS2 - DCPOC_OUTS2
+      DMPCB_S(I,j,2) = TOTDC_INS2 + DCDOC_DFFS2 - DCPOC_OUTS2
 
+    END DO
   END DO
-END DO
+END IF
+
 
  DSPCB = DMPCB_S
  DWPCB = DMPCB_W
 
+
 END SUBROUTINE
-!-------------------------------------------------------------------------------------
+!-----------------------------------------------------------------------------------------------
+
+
+
+!------------------------------------------------------------------------------------------------
+SUBROUTINE SldKnt(TMSTEP)
+  USE MOD_WQM, ONLY: SPM,WSPM,SedFlux,SusFlux,ULND,VLND,WWLND,SdmBRL, &
+                        & DTSPM,BtmShear,NIT,SPMWW0, &
+                        & SPMDensity,NExpnt,SdmDryDen
+  USE MOD_HYDROVARS, ONLY : D,DZ,ART1,DZ2D,RHO,UU,VV,HydTAU
+  USE MOD_TGE, ONLY: NBVE,NTVE
+  IMPLICIT NONE
+
+ REAL(SP), INTENT(IN) :: TMSTEP
+ INTEGER :: tcrID,I,K,JJ,TempCount,txcID
+ REAL(SP) :: DelZb, ErsnShear, Wsdm, DelHT, TmCount, ErcThick, BtmThick, Wsd0, AvgSPMDensity
+ REAL(SP) :: VolConcen
+
+ !--------------------- Specific Sedimentation process for RN fate and transport -----------------------
+    !---------------------------- Sedimentation of SPM through Water column ----------------------------
+    !----------------------------- Settling from the First Layer ---------------------------------------
+    !SPM(:,1) = 5.0     !(g/m3)
+    TempCount = TempCount + TMSTEP
+    Wsd0 = SPMWW0
+    SPM(:,:) = C2(:,:,3)
+    WSPM(:,:) = 0.0   !(m/s)
+    PSRT1(:) = SdmPorosity   !(%)
+    AvgSPMDensity = SPMDensity !(g/m3)
+    DTSPM = 0.0
+    !---------------------------- hindered settling of sediments -------------------------------------
+    DO I=1,MLOC
+      !IF (ISWETN(I) == 1) THEN
+      DO K=1,KBM1
+         VolConcen = SPM(I,K)/AvgSPMDensity
+         IF(VolConcen > 1.0) VolConcen = 1.0
+         WSPM(I,K) = Wsd0*((1.0 - VolConcen)**NExpnt)
+         !WSPM(I,K) = 0.000043
+      END DO
+      !END IF
+    END DO
+    !-------------------------------------------------------------------------------------------------
+    DO I=1,MLOC
+      !IF (ISWETN(I) == 1) THEN
+        DTSPM (I, 1) = -WSPM(I, 1)*SPM(I, 1) / (D(I)*DZ2D(I,1))
+      !END IF
+    END DO
+    !----------------------------- Settling from the second Layer onwards -----------------------------
+    DO I = 1, MLOC
+      !IF (ISWETN(I) == 1) THEN
+        DO K = 2, KBM1
+          IF(K < KBM1) THEN
+              DTSPM (I, K) = (WSPM(I, K-1)*SPM(I, K-1)-WSPM(I,K)*SPM(I, K)) / (D(I)*DZ2D(I,K))
+          ELSE
+              DTSPM (I, K) = (WSPM(I, K-1)*SPM(I, K-1)) / (D(I)*DZ2D(I,K))
+          END IF
+        END DO
+      !END IF
+    END DO
+    !--------------------------------------------------------------------------------------------------
+
+    !--------------------------------------------------------------------------------------------------
+     SedFlux(:) = WSPM(:,KBM1)*SPM(:,KBM1)    ! sedimentation flux (gm-2s-1)
+
+    !----------------------------- Estimation the erosion of sediment layer --------------------------
+    !-------- Calculating nodal velocities---------------------------
+    ULND = 0.0
+    VLND = 0.0
+    WWLND = 0.0
+    !SdmDryDen = (1.0 - SdmPrst)*PtcDensity    ! sediment dry density
+    SdmBRL = 0.0
+
+    DO I=1,MLOC
+    !IF (ISWETN(I) == 1) THEN
+      SdmDryDen(I) = (1.0 - PSRT1(I))*SdmDensity(I)
+      DO J=1, NTVE(I)
+          ULND(I) = ULND(I) + HydTAU(NBVE(I,J))   ! bottom shear from FVCOM defined at the center of each cell
+      END DO
+      BtmShear(I) = (ULND(I)/NTVE(I))*RHO(I,KBM1) ! bottom shear from FVCOM (estimated nodal value)
+
+
+      IF(SdmHT(I) > 0.01) THEN
+        ErsnShear = SdmErsnCoff(I)*((BtmShear(I)/SdmCrtStress(I)) - 1.0)*0.1
+        !ErsnShear = ErsnCoeff*((BtmShear(I)/SdmCrtStress(I)) - 1.0)
+        SusFlux(I) = MAX(0.0, ErsnShear)
+        ErcThick = (SusFlux(I)/SdmDryDen(I))*TMSTEP
+        BtmThick = (SdmHT(I) - 0.01)
+        IF(ErcThick > BtmThick) THEN
+            SusFlux(I) = SusFlux(I)*(BtmThick/ErcThick)*1E3
+        END IF
+        SusFlux(I) = SusFlux(I)*1E3
+      ELSE
+        SusFlux(I) = 0.0
+      END IF
+
+      DelZb = D(I)*DZ2D(I,KBM1)
+      DTSPM (I, KBM1) = DTSPM (I, KBM1) + (-SedFlux(I) + SusFlux(I))/DelZb   ! change of sediment concentration in the bottom layer
+
+      Wsdm = (-SedFlux(I) + SusFlux(I))/(SdmDryDen(I)*1E3)
+      SdmHT(I) = SdmHT(I) - Wsdm*TMSTEP
+
+      IF(SdmHT(I) < 0.01) THEN
+          SdmHT(I) = 0.01
+      END IF
+
+      IF(SdmHT(I) > 0.1) THEN
+        DelHT = SdmHT(I) - 0.1
+        SdmBRL(I) = (DelHT/TMSTEP)*(SdmDryDen(I)*1E3)
+        SdmHT(I) = 0.1
+      END IF
+
+      SPM(I,:) = SPM(I,:) + DTSPM(I,:)*TMSTEP
+      DO j=1,KBM1
+        IF(SPM(I,j) < 0.0) THEN
+            SPM(I,j) = 0.0
+        END IF
+        IF(SPM(I,j) > 8.58E3) THEN
+            SPM(I,j) = 8.58E3
+            SusFlux(I) = 0.0
+            SedFlux(I) = 0.0
+        END IF
+      END DO
+    !END IF
+
+    END DO
+   C2(:,:,3) = SPM(:,:)          ! updated SPM for advection-diffusion process
+ !WRITE(*,*)'Sediment calculations are processed'
+
+  ! txcID = NCP - NTXVB - NBTCR + 1
+  ! IF(MTLTxcOn) THEN
+  !   DO I=1, MLOC
+  !     DO J=1, KBM1
+  !         CONPCB_W(I,J,:) = C2(I,J,txcID:NCP)
+  !     END DO
+  !   END DO
+  ! END IF
+
+END SUBROUTINE
+!---------------------------------------------------------------------------------------------
 
 
 !------------------------------------------------------------------------------------- 
@@ -1107,7 +1660,8 @@ SUBROUTINE ExtractTxcData
  PcbCon_POCW = FP_POC_W * CONPCB_W
  PcbCon_DOCW = FP_DOC_W * CONPCB_W
  
- PcbConW_S1 = FD_WS1 * CONPCB_S1 
+ !PcbConW_S1 = FD_WS1 * CONPCB_S1
+ PcbConW_S1 = 1.0 * CONPCB_S1
  PcbCon_POCS1 = FP_POC_S1 * CONPCB_S1 
  PcbCon_DOCS1 = FP_DOC_S1 * CONPCB_S1
  PcbConW_S2 = FD_WS2 * CONPCB_S2 
@@ -1121,6 +1675,7 @@ SUBROUTINE ExtractTxcData
     PcbConTS1(:) = PcbConTS1(:) + PcbConW_S1(:,I)
     PcbConTS2(:) = PcbConTS2(:) + PcbConW_S2(:,I)
  END DO
+
 
 END SUBROUTINE
 !--------------------------------------------------------------------------------------- 
@@ -1188,5 +1743,10 @@ USE MOD_WQM, ONLY: DynUptkON, OxgToCbnSZ,OxgToCbnLZ,OxgRspRateSZ,OxgRspRateLZ,We
   !--------------------------------------------------------------------------------- 
 END SUBROUTINE
 !---------------------------------------------------------------------------------------
+
+
+
+
+
 
 END MODULE

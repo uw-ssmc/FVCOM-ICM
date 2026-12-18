@@ -25,7 +25,7 @@
 !**                 Rochelle G Labiosa    :  PNNL (2009-2010)          **
 !**                                                                    **
 !**                                                                    **
-!**                     Adopted from CE-QUAL-ICM  Model                **
+!**                     Adopted from CE-QUAL-ICM  Model                 **
 !**                           Developed by:                            **
 !**                                                                    **
 !**             Carl F. Cerco      : Water quality scheme              **
@@ -277,7 +277,7 @@ End Subroutine NCD_READ_SHAPE
 !==============================================================================|
 ! 15 SEPT 2009, KURT GLAESEMANN, REMOVE ALL THE CODE FROM THIS ROUTINE AND CALL DUPLICATE CODE IN NCD_READ
 Subroutine NCD_READ_OPEN (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
-& DTFAL, KHL, ELL, TL, SL, HO)
+& DTFAL, KHL, ELL, TL, SL, HO, HydTAUL)
   !---------------------------------------------------------------------
   ! READ DATA FROM DAILY NETCDF FILES
   !---------------------------------------------------------------------
@@ -317,6 +317,7 @@ Subroutine NCD_READ_OPEN (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
       Real (SP), Dimension (0:MTLOC), Intent (Out) :: ELL, DTFAL
       Real (SP), Dimension (0:NOBTY+1), Intent (Out) :: UARD_OBCNL
       Real (SP), Dimension (0:NOBTY, KBM1), Intent (Out) :: XFLUX_OBCL
+      REAL (SP), DIMENSION (0:NTLOC), INTENT(OUT), OPTIONAL :: HydTAUL
       Integer, Intent (In) :: HO
       Character (Len=1024), Intent (In) :: INFILE
   !----------------------------------------------------------------------------!
@@ -335,8 +336,13 @@ Subroutine NCD_READ_OPEN (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
          Stop
       End If
   !
-      Call NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
-     & DTFAL, KHL, ELL, TL, SL, HO)
+    IF (PRESENT(HydTAUL)) THEN
+            Call NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
+        & DTFAL, KHL, ELL, TL, SL, HO, HydTAUL)
+    ELSE
+            Call NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
+        & DTFAL, KHL, ELL, TL, SL, HO)
+    END IF
   !
       Return
 End Subroutine NCD_READ_OPEN
@@ -350,7 +356,7 @@ End Subroutine NCD_READ_OPEN
 !==============================================================================|
 !
 Subroutine NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
-& DTFAL, KHL, ELL, TL, SL, HO)
+& DTFAL, KHL, ELL, TL, SL, HO, HydTAUL)
   !---------------------------------------------------------------------
   ! READ DATA FROM DAILY NETCDF FILES
   !---------------------------------------------------------------------
@@ -359,7 +365,7 @@ Subroutine NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
       Use NETCDF
   !
       Use MOD_WQM, Only: DTFAL_GL, ELL_GL, KHL_GL, SL_GL, TL_GL, &
-     & UARD_OBCN_GL, UL_GL, VL_GL, WTSL_GL, XFLUX_OBC_GL
+     & UARD_OBCN_GL, UL_GL, VL_GL, WTSL_GL, XFLUX_OBC_GL, HydTAU_GL
   !
       Use MOD_LIMS, Only: MTLOC, NTLOC, MLOC, NLOC, KB, KBM1
       Use MOD_SIZES, Only: MGL, NGL, NOBTY
@@ -413,6 +419,7 @@ Subroutine NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
       Real (SP), Dimension (0:MTLOC), Intent (Out) :: ELL, DTFAL
       Real (SP), Dimension (0:NOBTY+1), Intent (Out) :: UARD_OBCNL
       Real (SP), Dimension (0:NOBTY, KBM1), Intent (Out) :: XFLUX_OBCL
+      REAL (SP), DIMENSION (0:NTLOC), INTENT(OUT), OPTIONAL :: HydTAUL
       Integer, Intent (In) :: HO
       Character (Len=1024), Intent (In) :: INFILE
   !----------------------------------------------------------------------------!
@@ -469,6 +476,13 @@ Subroutine NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
       Call GETDVAR (NC_FID, LEN_TRIM('temp'), 'temp', MGL, KBM1, TL_GL, &
      & HT)
   !
+
+  !---TAUL
+    IF (PRESENT(HydTAUL)) THEN
+        CALL GETDVAR (NC_FID, LEN_TRIM('tauc'), 'tauc', NGL, 1, HydTAU_GL, HT)
+    END IF
+  !
+
   ! 15 SEPT KURT GLAESEMANN - MOVED ALL COPIES TOGETHER
       If (SERIAL) Then
          ELL (1:MGL) = ELL_GL (1:MGL)
@@ -481,7 +495,10 @@ Subroutine NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
          XFLUX_OBCL (1:NOBTY, 1:KBM1) = XFLUX_OBC_GL (1:NOBTY, 1:KBM1)
          DTFAL (1:MGL) = DTFAL_GL (1:MGL)
          KHL (1:MGL, 1:KB) = KHL_GL (1:MGL, 1:KB)
-      End If
+         IF(PRESENT(HydTAUL)) THEN
+            HydTAUL(1:NGL) = HydTAU_GL(1:NGL)
+         END IF
+      End if
   !
 # if defined (MULTIPROCESSOR)
       If (PAR) Then
@@ -492,6 +509,17 @@ Subroutine NCD_READ (INFILE, UL, VL, WTSL, UARD_OBCNL, XFLUX_OBCL, &
          Do I = 1, NHN
             ELL (I+MLOC) = ELL_GL (HN_LST(I))
          End Do
+
+         IF(PRESENT(HydTAUL)) THEN
+            DO I = 1, NLOC
+                HydTAUL (I) = HydTAU_GL (EGID(I))
+            END DO
+
+            DO I = 1, NHE
+                HydTAUL (I+NLOC) = HydTAU_GL (HE_LST(I))
+            END DO
+         END IF
+
      !
          Do K = 1, KBM1
             Do I = 1, MLOC

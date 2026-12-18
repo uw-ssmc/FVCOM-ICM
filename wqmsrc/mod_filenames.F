@@ -25,7 +25,7 @@
 !**                 Rochelle G Labiosa    :  PNNL (2009-2010)          **
 !**                                                                    **
 !**                                                                    **
-!**                     Adopted from CE-QUAL-ICM  Model                **
+!**                     Adopted from CE-QUAL-ICM  Model                 **
 !**                           Developed by:                            **
 !**                                                                    **
 !**             Carl F. Cerco      : Water quality scheme              **
