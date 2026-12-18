@@ -7,7 +7,6 @@
     TcrKntOn = .FALSE.   ! Switch for calculating Bacteria/pollutant kinetics: ON or OFF 
     ZOO_DVM = .FALSE.    ! Switch for diel vertical migration of zooplankton
     SDM_KNT = .FALSE.    ! Switch for sediment processes (erosion/re-suspension)
-    MTLTxcOn - .FALSE.   ! Switch for heavy metal processes
     NumTxVrb = 1        ! No. of Toxics contaminant variables (No. of PCB congeners)
     NumTcrVrb = 0       ! No. of tracer/Bacteria/pollutant variables 
 / 
@@ -85,7 +84,7 @@
 /
 
 &TXC_PARAMETER_MTL
-    ! Read only when  is enabled; values below are from WQM_welcome_laki.nml.
+    !------------- Heavy metals parameters when MTLTxcOn = .TRUE. inside TXC_SETUP -----------------
     MW_M0 = 200.6
     Sol_M0 = 56
     Vtl_M0 = 0.006
